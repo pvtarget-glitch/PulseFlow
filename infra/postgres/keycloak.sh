@@ -1,0 +1,11 @@
+#!/bin/sh
+(
+ set -eu
+ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -v kpass="$KC_DB_PASSWORD" -v apppass="$PG_APP_PASSWORD" <<'SQL'
+CREATE ROLE keycloak LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'kpass';
+CREATE DATABASE keycloak OWNER keycloak;
+CREATE ROLE pulseflow LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'apppass';
+ALTER DATABASE pulseflow OWNER TO pulseflow;
+GRANT ALL ON SCHEMA public TO pulseflow;
+SQL
+)

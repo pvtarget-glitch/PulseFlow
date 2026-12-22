@@ -1,0 +1,16 @@
+.PHONY: up down gen test lint check e2e
+up:
+	sh infra/scripts/bootstrap.sh
+	docker compose up --build --wait --wait-timeout 420
+down:
+	docker compose down
+gen:
+	npm run codegen
+test:
+	npm test
+lint:
+	npm run lint
+check:
+	npm run check
+e2e:
+	npm run e2e

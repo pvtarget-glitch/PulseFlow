@@ -1,0 +1,242 @@
+{
+  "asyncapi": "2.6.0",
+  "info": {
+    "title": "PulseFlow background contracts",
+    "version": "1.0.0"
+  },
+  "channels": {
+    "media-processing": {
+      "publish": {
+        "message": {
+          "name": "media_processing",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "traceId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "taskId",
+              "traceId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "subscribe": {
+        "message": {
+          "name": "media_processing",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "traceId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "taskId",
+              "traceId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "media-processing-dlq": {
+      "publish": {
+        "message": {
+          "name": "media_processing_dlq",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "traceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId",
+              "traceId",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "subscribe": {
+        "message": {
+          "name": "media_processing_dlq",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "traceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId",
+              "traceId",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "task.events": {
+      "publish": {
+        "message": {
+          "name": "task_events",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "$ref": "#/components/schemas/Status"
+              },
+              "traceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "metrics": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Metrics"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "userId",
+              "taskId",
+              "status",
+              "traceId",
+              "metrics"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "subscribe": {
+        "message": {
+          "name": "task_events",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "$ref": "#/components/schemas/Status"
+              },
+              "traceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "metrics": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Metrics"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "userId",
+              "taskId",
+              "status",
+              "traceId",
+              "metrics"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Status": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "PROCESSING",
+          "COMPLETED",
+          "FAILED"
+        ]
+      },
+      "Metrics": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "entropy": {
+            "type": "number"
+          },
+          "durationMs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "bytes",
+          "sha256",
+          "mime",
+          "entropy",
+          "durationMs"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

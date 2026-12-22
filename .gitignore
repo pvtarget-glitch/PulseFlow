@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.local/
+*.pem
+coverage/
+.husky/_/
+
+*.key
+*.p12
+.env.*
+!.env.example
