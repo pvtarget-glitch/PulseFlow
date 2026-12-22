@@ -34,6 +34,11 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Start and verify the contract mock before building the media stack
+        run: |
+          sh infra/scripts/bootstrap.sh
+          docker compose up -d --wait --wait-timeout 60 prism || { docker compose logs --no-color --tail=80 prism; exit 1; }
+          curl --retry 5 --retry-connrefused -fsS http://localhost:4010/health/live
       - name: Provision isolated stack and build both images
         run: make up
       - name: Validate isolated external-TLS configuration without deploying it
