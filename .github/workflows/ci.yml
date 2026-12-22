@@ -19,13 +19,14 @@ jobs:
         with:
           bun-version: '1.3.8'
       - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run check
       - run: git diff --exit-code -- contracts/generated
       - run: bun test ./tests/bun-payload.bun.ts
   compose:
     needs: quality
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

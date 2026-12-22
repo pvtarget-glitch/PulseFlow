@@ -4,7 +4,7 @@ umask 077
 mkdir -p .local
 if [ ! -f .env ]; then
  tmp=$(mktemp .local/env.XXXXXX); trap 'rm -f "$tmp"' EXIT
- for k in POSTGRES_PASSWORD KC_DB_PASSWORD MONGO_PASSWORD REDIS_PASSWORD MINIO_ROOT_PASSWORD S3_APP_SECRET INTERNAL_HMAC WEBHOOK_HMAC KC_BOOTSTRAP_ADMIN_PASSWORD; do printf '%s=%s\n' "$k" "$(openssl rand -hex 32)" >> "$tmp"; done
+ for k in POSTGRES_PASSWORD PG_APP_PASSWORD MONGO_APP_PASSWORD KC_DB_PASSWORD MONGO_PASSWORD REDIS_PASSWORD MINIO_ROOT_PASSWORD S3_APP_SECRET INTERNAL_HMAC WEBHOOK_HMAC KC_BOOTSTRAP_ADMIN_PASSWORD; do printf '%s=%s\n' "$k" "$(openssl rand -hex 32)" >> "$tmp"; done
  uid=$(id -u); gid=$(id -g); if [ "$uid" = 0 ]; then uid=1000; gid=1000; fi
  printf 'LOCAL_UID=%s\nLOCAL_GID=%s\nTELEGRAM_BOT_TOKEN=\n' "$uid" "$gid" >> "$tmp"; mv "$tmp" .env
 fi

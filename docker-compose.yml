@@ -4,10 +4,11 @@
     "postgres": {
       "image": "postgres:16-alpine",
       "environment": {
-        "POSTGRES_USER": "pulseflow",
+        "POSTGRES_USER": "pulseflow_setup",
         "POSTGRES_DB": "pulseflow",
         "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:?run make up}",
-        "KC_DB_PASSWORD": "${KC_DB_PASSWORD:?run make up}"
+        "KC_DB_PASSWORD": "${KC_DB_PASSWORD:?run make up}",
+        "PG_APP_PASSWORD": "${PG_APP_PASSWORD:?run make up}"
       },
       "volumes": [
         "postgres:/var/lib/postgresql/data",
@@ -16,7 +17,7 @@
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "pg_isready -U pulseflow -d pulseflow"
+          "pg_isready -U pulseflow_setup -d pulseflow"
         ],
         "interval": "5s",
         "timeout": "4s",
@@ -28,10 +29,12 @@
       "image": "mongo:7",
       "environment": {
         "MONGO_INITDB_ROOT_USERNAME": "pulseflow",
-        "MONGO_INITDB_ROOT_PASSWORD": "${MONGO_PASSWORD:?run make up}"
+        "MONGO_INITDB_ROOT_PASSWORD": "${MONGO_PASSWORD:?run make up}",
+        "MONGO_APP_PASSWORD": "${MONGO_APP_PASSWORD:?run make up}"
       },
       "volumes": [
-        "mongo:/data/db"
+        "mongo:/data/db",
+        "./infra/mongo/init.js:/docker-entrypoint-initdb.d/pulseflow.js:ro"
       ],
       "healthcheck": {
         "test": [
@@ -69,7 +72,7 @@
       }
     },
     "minio": {
-      "image": "quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z",
+      "image": "pulseflow/minio-local:2025-10-15",
       "command": [
         "server",
         "/data"
@@ -87,16 +90,19 @@
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "curl -fsS http://localhost:9000/minio/health/live"
+          "wget -qO /dev/null http://localhost:9000/minio/health/live"
         ],
         "interval": "5s",
         "timeout": "4s",
         "retries": 48,
         "start_period": "10s"
+      },
+      "build": {
+        "context": "./infra/minio"
       }
     },
     "minio-init": {
-      "image": "quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z",
+      "image": "pulseflow/minio-local:2025-10-15",
       "entrypoint": [
         "sh",
         "/init.sh"
@@ -113,6 +119,9 @@
         "minio": {
           "condition": "service_healthy"
         }
+      },
+      "build": {
+        "context": "./infra/minio"
       }
     },
     "keycloak": {
@@ -197,8 +206,8 @@
       ],
       "stop_grace_period": "60s",
       "environment": {
-        "PG_URL": "postgres://pulseflow:${POSTGRES_PASSWORD:?run make up}@postgres/pulseflow",
-        "MONGO_URL": "mongodb://pulseflow:${MONGO_PASSWORD:?run make up}@mongo:27017/?authSource=admin",
+        "PG_URL": "postgres://pulseflow:${PG_APP_PASSWORD:?run make up}@postgres/pulseflow",
+        "MONGO_URL": "mongodb://pulseflow-app:${MONGO_APP_PASSWORD:?run make up}@mongo:27017/pulseflow?authSource=pulseflow",
         "REDIS_URL": "redis://:${REDIS_PASSWORD:?run make up}@redis:6379",
         "S3_ORIGIN": "http://minio:9000",
         "S3_PUBLIC_ORIGIN": "${S3_PUBLIC_ORIGIN:-http://localhost:9000}",
@@ -267,8 +276,8 @@
       ],
       "stop_grace_period": "60s",
       "environment": {
-        "PG_URL": "postgres://pulseflow:${POSTGRES_PASSWORD:?run make up}@postgres/pulseflow",
-        "MONGO_URL": "mongodb://pulseflow:${MONGO_PASSWORD:?run make up}@mongo:27017/?authSource=admin",
+        "PG_URL": "postgres://pulseflow:${PG_APP_PASSWORD:?run make up}@postgres/pulseflow",
+        "MONGO_URL": "mongodb://pulseflow-app:${MONGO_APP_PASSWORD:?run make up}@mongo:27017/pulseflow?authSource=pulseflow",
         "REDIS_URL": "redis://:${REDIS_PASSWORD:?run make up}@redis:6379",
         "S3_ORIGIN": "http://minio:9000",
         "S3_PUBLIC_ORIGIN": "${S3_PUBLIC_ORIGIN:-http://localhost:9000}",
