@@ -1,3 +1,4 @@
+import { dispatchWebhook } from './webhooks';
 import { type Runtime, type Row, ctx, log, RAW } from './index';
 export async function deliver(rt: Runtime) {
   return rt.db.transaction(async (tx) => {
@@ -47,12 +48,18 @@ export async function collect(rt: Runtime) {
 }
 export function dispatcher(rt: Runtime) {
   let stop = false;
-  let wake = 0;
+  let wake = 0,
+    hookWake = 0;
   const done = (async () => {
     while (!stop) {
       try {
         let i = 0;
         while (!stop && i++ < 25 && (await deliver(rt))) {}
+        if (Date.now() > hookWake) {
+          let n = 0;
+          while (!stop && n++ < 10 && (await dispatchWebhook(rt))) {}
+          hookWake = Date.now() + 1000;
+        }
         if (Date.now() > wake) {
           await collect(rt);
           wake = Date.now() + 60000;

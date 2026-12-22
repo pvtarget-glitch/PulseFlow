@@ -82,6 +82,12 @@ export class Runtime {
         .collection('webhook_events')
         .createIndex({ receivedAt: 1 }, { expireAfterSeconds: 2592000 });
       await this.events
+        .collection('webhook_events')
+        .createIndex(
+          { dispatchState: 1, receivedAt: 1 },
+          { partialFilterExpression: { dispatchState: 'pending' } },
+        );
+      await this.events
         .collection('processing_traces')
         .createIndex({ taskId: 1 }, { unique: true });
     }

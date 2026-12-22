@@ -221,7 +221,9 @@
         "WEBHOOK_HMAC": "${WEBHOOK_HMAC:?run make up}",
         "TELEGRAM_BOT_TOKEN": "${TELEGRAM_BOT_TOKEN:-}",
         "KEY_DIR": "/keys",
-        "WORKER_ORIGIN": "http://media-worker:3001"
+        "WORKER_ORIGIN": "http://media-worker:3001",
+        "WEBHOOK_TASK_OWNER": "${WEBHOOK_TASK_OWNER:-}",
+        "WEBHOOK_SOURCES_JSON": "${WEBHOOK_SOURCES_JSON:-}"
       },
       "depends_on": {
         "postgres": {

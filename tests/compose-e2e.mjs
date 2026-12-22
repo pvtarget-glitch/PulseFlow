@@ -273,7 +273,18 @@ async function main() {
     );
     await json(await signed(ts, body), 202);
     assert.equal((await json(await signed(ts, body), 401)).errorCode, 'ERR_REPLAY');
-    report('webhook raw signature, expiry, altered signature and changed-ID replay');
+    assert.equal(
+      (
+        await json(
+          await signed(String(Date.now()), JSON.stringify({ type: 'media.reconcile', taskId: id })),
+          403,
+        )
+      ).errorCode,
+      'ERR_WEBHOOK_ROUTE',
+    );
+    report(
+      'webhook raw signature, expiry, altered signature, changed-ID replay and route authorization',
+    );
     const linked = await json(
       await fetch(P + '/users/me/telegram-link', {
         method: 'POST',

@@ -25,6 +25,12 @@ import { Fault, digest, opaque, sign, verifyMessage } from '../../../packages/sh
 import { uuid4, correlation } from '../../../packages/shared-crypto/identity';
 import { ctx, log, type Row } from '../../../packages/runtime';
 import { env } from '../../../packages/runtime/db';
+import { sources, intent } from '../../../packages/runtime/webhooks';
+const hookSources = sources(
+  env('WEBHOOK_HMAC'),
+  process.env.WEBHOOK_TASK_OWNER,
+  process.env.WEBHOOK_SOURCES_JSON,
+);
 const guid = (v: string) => {
   if (!uuid4.test(v)) throw new Fault(400, 'ERR_ID', 'Invalid identifier');
   return v;
@@ -216,14 +222,15 @@ export class Http {
     @Param('source') source: string,
     @Req() req: Request & { rawBody?: Buffer },
   ) {
-    if (source !== 'external') throw new Fault(404, 'ERR_SOURCE', 'Unknown source');
+    const configured = hookSources.get(source);
+    if (!configured) throw new Fault(404, 'ERR_SOURCE', 'Unknown source');
     if (!req.rawBody || !req.body || typeof req.body !== 'object' || Array.isArray(req.body))
       throw new Fault(400, 'ERR_PAYLOAD', 'Expected JSON object');
     const t = req.header('x-timestamp') || '',
       id = req.header('x-request-id') || '',
       signature = req.header('x-signature-256') || '';
     await verifyMessage(
-      env('WEBHOOK_HMAC'),
+      configured.secret,
       'webhook:' + source,
       id,
       t,
@@ -235,6 +242,8 @@ export class Http {
       source,
       headers: { 'content-type': 'application/json', 'x-request-id': id, 'x-timestamp': t },
       rawPayload: req.rawBody.toString('utf8'),
+      rawBytes: req.rawBody,
+      ...intent(configured, req.body),
       signatureValid: true,
       traceId: id,
       receivedAt: new Date(),

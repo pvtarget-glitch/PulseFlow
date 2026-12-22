@@ -1,3 +1,4 @@
+import { enqueueForOwner } from '../packages/runtime/webhooks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
@@ -49,6 +50,16 @@ test('migration on PostgreSQL WASM: rollback, owner-scoped keys, quota and uniqu
       0,
     );
     await assert.rejects(db.query("INSERT INTO outbox(kind,task_id) VALUES('job',$1)", [a]));
+    await db.query('DELETE FROM outbox');
+    await db.query(enqueueForOwner, [a, v]);
+    assert.equal((await db.query('SELECT id FROM outbox')).rows.length, 0);
+    await db.query(enqueueForOwner, [a, u]);
+    await db.query(enqueueForOwner, [a, u]);
+    assert.equal((await db.query('SELECT id FROM outbox')).rows.length, 1);
+    await db.query('DELETE FROM outbox');
+    await db.query("UPDATE tasks SET status='COMPLETED' WHERE id=$1", [a]);
+    await db.query(enqueueForOwner, [a, u]);
+    assert.equal((await db.query('SELECT id FROM outbox')).rows.length, 0);
     await migration.down({ query: (sql: string) => db.exec(sql) } as unknown as QueryRunner);
     assert.equal(
       (await db.query<{ x: string | null }>("SELECT to_regclass('tasks') x")).rows[0].x,

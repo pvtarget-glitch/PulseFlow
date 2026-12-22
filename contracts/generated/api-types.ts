@@ -141,6 +141,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Archive signed JSON and raw bytes. Only sources configured with a trusted task owner may send type=media.reconcile with an existing taskId. A durable dispatch intent wakes eligible tasks without a quota charge; the payload cannot choose the owner. */
         post: operations["webhook"];
         delete?: never;
         options?: never;
@@ -640,7 +641,7 @@ export interface operations {
                 "X-Signature-256": string;
             };
             path: {
-                source: "external";
+                source: string;
             };
             cookie?: never;
         };
