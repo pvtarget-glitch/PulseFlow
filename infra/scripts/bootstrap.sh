@@ -16,7 +16,18 @@ from pathlib import Path
 r=json.loads(Path('infra/keycloak/realm-export.json').read_text()); accounts=[]
 for u in r['users']:
  p=secrets.token_urlsafe(24);u['credentials']=[dict(type='password',value=p,temporary=False)];accounts.append(u['username']+' '+p)
-Path('.local/demo-accounts').write_text('\\n'.join(accounts)+'\\n');Path('.local/realm.tmp').write_text(json.dumps(r));os.replace('.local/realm.tmp','.local/realm.json');os.chmod('.local/realm.json',0o644)
+Path('.local/demo-accounts').write_text(chr(10).join(accounts)+chr(10));Path('.local/realm.tmp').write_text(json.dumps(r));os.replace('.local/realm.tmp','.local/realm.json');os.chmod('.local/realm.json',0o644)
 PY
 fi
 if [ "$(id -u)" = 0 ]; then chown -R 1000:1000 .local/keys; fi
+
+# Repair the line delimiters from pre-release bootstraps without rotating either account.
+python3 - <<'REPAIR'
+from pathlib import Path
+import os
+p=Path('.local/demo-accounts')
+if p.is_file():
+ b=p.read_bytes()
+ if bytes((92,110)) in b:
+  tmp=p.with_name('accounts.repair');tmp.write_bytes(b.replace(bytes((92,110)),bytes([10])));os.chmod(tmp,0o600);os.replace(tmp,p)
+REPAIR

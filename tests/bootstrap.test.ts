@@ -13,6 +13,22 @@ test('local bootstrap is private, independent and idempotent', async () => {
     const cfg = await readFile(join(d, '.env'), 'utf8'),
       accounts = await readFile(join(d, '.local/demo-accounts'), 'utf8'),
       kid = await readFile(join(d, '.local/keys/current'), 'utf8');
+    const lines = accounts.trim().split('\n');
+    assert.equal(lines.length, 2, 'one line per test operator');
+    const users = new Map(
+      lines.map((l) => {
+        const [name, pass] = l.split(' ');
+        return [name, pass] as const;
+      }),
+    );
+    const realm = JSON.parse(await readFile(join(d, '.local/realm.json'), 'utf8'));
+    for (const u of realm.users) {
+      assert.ok(users.has(u.username));
+      assert.ok(
+        users.get(u.username) === u.credentials[0].value,
+        'demo and realm credentials must agree',
+      );
+    }
     assert.equal((await stat(join(d, '.env'))).mode & 0o077, 0);
     assert.equal((await stat(join(d, '.local/demo-accounts'))).mode & 0o077, 0);
     const entries = Object.fromEntries(
@@ -34,8 +50,14 @@ test('local bootstrap is private, independent and idempotent', async () => {
     assert.notEqual(entries.MONGO_PASSWORD, entries.MONGO_APP_PASSWORD);
     assert.notEqual(entries.WEBHOOK_HMAC, entries.INTERNAL_HMAC);
     run();
-    assert.equal(await readFile(join(d, '.env'), 'utf8'), cfg);
-    assert.equal(await readFile(join(d, '.local/demo-accounts'), 'utf8'), accounts);
+    assert.ok(
+      (await readFile(join(d, '.env'), 'utf8')) === cfg,
+      'bootstrap must not rotate service credentials',
+    );
+    assert.ok(
+      (await readFile(join(d, '.local/demo-accounts'), 'utf8')) === accounts,
+      'bootstrap must not rotate demo credentials',
+    );
     assert.equal(await readFile(join(d, '.local/keys/current'), 'utf8'), kid);
   } finally {
     await rm(d, { recursive: true, force: true });

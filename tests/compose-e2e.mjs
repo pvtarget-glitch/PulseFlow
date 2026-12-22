@@ -58,6 +58,7 @@ const sqlId = (id) => {
   return id;
 };
 async function oidc(user) {
+  assert.ok(accounts.get(user), 'Missing generated demo account');
   const first = await fetch(P + '/auth/sso/login', { redirect: 'manual' });
   await expect(first, 302, 'SSO redirect');
   const bind = first.headers
@@ -94,6 +95,10 @@ async function oidc(user) {
     method: 'POST',
     body: new URLSearchParams({ username: user, password: accounts.get(user), credentialId: '' }),
   });
+  assert.ok(
+    res.headers.get('location'),
+    'Keycloak did not accept the test login (HTTP ' + res.status + ')',
+  );
   let cb = new URL(res.headers.get('location'), kc);
   for (let n = 0; n < 6 && cb.origin === kc; n++) {
     res = await request(cb);
