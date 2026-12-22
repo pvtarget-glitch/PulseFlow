@@ -4,3 +4,8 @@
 node_modules
 dist
 *.pem
+
+*.key
+*.p12
+.env.*
+!.env.example

@@ -17,7 +17,20 @@ async function boot() {
   const u = new URL(env('REDIS_URL'));
   const worker = new Worker(
     'media-processing',
-    (job) => ctx.run(job.data.traceId, () => processTask(rt, job.data.taskId)),
+    (job) =>
+      ctx.run(job.data.traceId, async () => {
+        log.info({ taskId: job.data.taskId, attempt: job.attemptsMade + 1 }, 'processing started');
+        try {
+          await processTask(rt, job.data.taskId);
+          log.info({ taskId: job.data.taskId }, 'processing finished');
+        } catch (error) {
+          log.warn(
+            { taskId: job.data.taskId, attempt: job.attemptsMade + 1 },
+            'processing attempt failed',
+          );
+          throw error;
+        }
+      }),
     {
       connection: {
         host: u.hostname,

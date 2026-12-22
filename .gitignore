@@ -5,3 +5,8 @@ dist/
 *.pem
 coverage/
 .husky/_/
+
+*.key
+*.p12
+.env.*
+!.env.example
