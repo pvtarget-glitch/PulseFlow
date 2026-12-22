@@ -121,6 +121,18 @@ export async function ingest(req: Request, user: string, key: string, trace: str
     throw new Fault(409, 'ERR_IN_PROGRESS', 'Retry with the same key');
   }
   try {
+    const [available] = await rt.db.query<{ room: boolean }[]>(
+      'SELECT quota_used<quota_limit AS room FROM users WHERE id=$1',
+      [user],
+    );
+    if (!available?.room) {
+      const duplicate = await existing();
+      req.resume();
+      if (duplicate) return { code: 200, body: await rt.taskView(duplicate) };
+      throw new Fault(429, 'ERR_QUOTA', 'Quota exhausted');
+    }
+    if (!/^multipart\/form-data\s*;/i.test(req.header('content-type') || ''))
+      throw new Fault(415, 'ERR_MIME', 'Expected multipart/form-data');
     await rt.db.query('INSERT INTO staging(id) VALUES ($1)', [id]);
     const mime = await upload(req, id);
     const result = await rt.db.transaction(async (tx) => {
@@ -149,6 +161,10 @@ export async function ingest(req: Request, user: string, key: string, trace: str
     });
     return { code: result.code, body: await rt.taskView(result.row) };
   } finally {
+    // Accepted objects lose the staging row in the same commit; never remove a committed input.
+    await rt.db
+      .query('UPDATE staging SET expires_at=now() WHERE id=$1', [id])
+      .catch(() => log.warn({ traceId: trace }, 'staging cleanup deferred'));
     await rt.redis
       .eval(release, 1, lock, token)
       .catch(() => log.warn({ traceId: trace }, 'lease release deferred to expiry'));

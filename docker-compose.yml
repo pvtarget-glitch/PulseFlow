@@ -99,7 +99,8 @@
       },
       "build": {
         "context": "./infra/minio"
-      }
+      },
+      "pull_policy": "build"
     },
     "minio-init": {
       "image": "pulseflow/minio-local:2025-10-15",
@@ -120,9 +121,7 @@
           "condition": "service_healthy"
         }
       },
-      "build": {
-        "context": "./infra/minio"
-      }
+      "pull_policy": "never"
     },
     "keycloak": {
       "image": "quay.io/keycloak/keycloak:26.4",
