@@ -1,0 +1,304 @@
+{
+  "name": "pulseflow",
+  "services": {
+    "postgres": {
+      "image": "postgres:16-alpine",
+      "environment": {
+        "POSTGRES_USER": "pulseflow",
+        "POSTGRES_DB": "pulseflow",
+        "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:?run make up}",
+        "KC_DB_PASSWORD": "${KC_DB_PASSWORD:?run make up}"
+      },
+      "volumes": [
+        "postgres:/var/lib/postgresql/data",
+        "./infra/postgres:/docker-entrypoint-initdb.d:ro"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -U pulseflow -d pulseflow"
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    },
+    "mongo": {
+      "image": "mongo:7",
+      "environment": {
+        "MONGO_INITDB_ROOT_USERNAME": "pulseflow",
+        "MONGO_INITDB_ROOT_PASSWORD": "${MONGO_PASSWORD:?run make up}"
+      },
+      "volumes": [
+        "mongo:/data/db"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "mongosh --quiet --eval 'quit(db.adminCommand({ping:1}).ok ? 0 : 1)'"
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    },
+    "redis": {
+      "image": "redis:7-alpine",
+      "environment": {
+        "REDISCLI_AUTH": "${REDIS_PASSWORD:?run make up}"
+      },
+      "command": [
+        "sh",
+        "-ec",
+        "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDISCLI_AUTH\""
+      ],
+      "volumes": [
+        "redis:/data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "redis-cli ping | grep PONG"
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    },
+    "minio": {
+      "image": "quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z",
+      "command": [
+        "server",
+        "/data"
+      ],
+      "environment": {
+        "MINIO_ROOT_USER": "pulseflow-root",
+        "MINIO_ROOT_PASSWORD": "${MINIO_ROOT_PASSWORD:?run make up}"
+      },
+      "ports": [
+        "127.0.0.1:9000:9000"
+      ],
+      "volumes": [
+        "objects:/data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:9000/minio/health/live"
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    },
+    "minio-init": {
+      "image": "quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z",
+      "entrypoint": [
+        "sh",
+        "/init.sh"
+      ],
+      "environment": {
+        "MINIO_ROOT_PASSWORD": "${MINIO_ROOT_PASSWORD:?run make up}",
+        "S3_APP_SECRET": "${S3_APP_SECRET:?run make up}"
+      },
+      "volumes": [
+        "./infra/minio/init.sh:/init.sh:ro",
+        "./infra/minio/policy.json:/policy.json:ro"
+      ],
+      "depends_on": {
+        "minio": {
+          "condition": "service_healthy"
+        }
+      }
+    },
+    "keycloak": {
+      "image": "quay.io/keycloak/keycloak:26.4",
+      "command": [
+        "start-dev",
+        "--import-realm"
+      ],
+      "environment": {
+        "KC_DB": "postgres",
+        "KC_DB_URL": "jdbc:postgresql://postgres/keycloak",
+        "KC_DB_USERNAME": "keycloak",
+        "KC_DB_PASSWORD": "${KC_DB_PASSWORD:?run make up}",
+        "KC_HOSTNAME": "http://localhost:8080",
+        "KC_BOOTSTRAP_ADMIN_USERNAME": "bootstrap",
+        "KC_BOOTSTRAP_ADMIN_PASSWORD": "${KC_BOOTSTRAP_ADMIN_PASSWORD:?run make up}",
+        "KC_HEALTH_ENABLED": "true"
+      },
+      "ports": [
+        "127.0.0.1:8080:8080"
+      ],
+      "volumes": [
+        "./.local/realm.json:/opt/keycloak/data/import/realm.json:ro"
+      ],
+      "depends_on": {
+        "postgres": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "bash -ec 'exec 3<>/dev/tcp/localhost/9000; printf \"GET /health/ready HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \"200\" <&3'"
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    },
+    "prism": {
+      "image": "stoplight/prism:5",
+      "command": [
+        "mock",
+        "-h",
+        "0.0.0.0",
+        "/spec/openapi.yaml"
+      ],
+      "volumes": [
+        "./contracts:/spec:ro"
+      ],
+      "ports": [
+        "127.0.0.1:4010:4010"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "node -e \"fetch('http://localhost:4010/health/live').then(r=>process.exit(r.ok?0:1))\""
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    },
+    "api-gateway": {
+      "build": {
+        "context": ".",
+        "dockerfile": "services/api-gateway/Dockerfile"
+      },
+      "user": "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}",
+      "init": true,
+      "read_only": true,
+      "tmpfs": [
+        "/tmp:size=128m,mode=1777"
+      ],
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "stop_grace_period": "60s",
+      "environment": {
+        "PG_URL": "postgres://pulseflow:${POSTGRES_PASSWORD:?run make up}@postgres/pulseflow",
+        "MONGO_URL": "mongodb://pulseflow:${MONGO_PASSWORD:?run make up}@mongo:27017/?authSource=admin",
+        "REDIS_URL": "redis://:${REDIS_PASSWORD:?run make up}@redis:6379",
+        "S3_ORIGIN": "http://minio:9000",
+        "S3_PUBLIC_ORIGIN": "${S3_PUBLIC_ORIGIN:-http://localhost:9000}",
+        "S3_APP_SECRET": "${S3_APP_SECRET:?run make up}",
+        "INTERNAL_HMAC": "${INTERNAL_HMAC:?run make up}",
+        "TOKEN_ISSUER": "urn:pulseflow",
+        "NODE_ENV": "production",
+        "OIDC_ISSUER": "${OIDC_ISSUER:-http://localhost:8080/realms/pulseflow}",
+        "OIDC_BACKCHANNEL": "http://keycloak:8080/realms/pulseflow",
+        "PUBLIC_ORIGIN": "${PUBLIC_ORIGIN:-http://localhost:3000}",
+        "WEBHOOK_HMAC": "${WEBHOOK_HMAC:?run make up}",
+        "TELEGRAM_BOT_TOKEN": "${TELEGRAM_BOT_TOKEN:-}",
+        "KEY_DIR": "/keys",
+        "WORKER_ORIGIN": "http://media-worker:3001"
+      },
+      "depends_on": {
+        "postgres": {
+          "condition": "service_healthy"
+        },
+        "redis": {
+          "condition": "service_healthy"
+        },
+        "mongo": {
+          "condition": "service_healthy"
+        },
+        "minio-init": {
+          "condition": "service_completed_successfully"
+        },
+        "keycloak": {
+          "condition": "service_healthy"
+        }
+      },
+      "ports": [
+        "127.0.0.1:3000:3000"
+      ],
+      "volumes": [
+        "./.local/keys:/keys:ro"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "node -e \"fetch('http://localhost:3000/health/ready').then(r=>process.exit(r.ok?0:1))\""
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    },
+    "media-worker": {
+      "build": {
+        "context": ".",
+        "dockerfile": "services/media-worker/Dockerfile"
+      },
+      "user": "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}",
+      "init": true,
+      "read_only": true,
+      "tmpfs": [
+        "/tmp:size=128m,mode=1777"
+      ],
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "stop_grace_period": "60s",
+      "environment": {
+        "PG_URL": "postgres://pulseflow:${POSTGRES_PASSWORD:?run make up}@postgres/pulseflow",
+        "MONGO_URL": "mongodb://pulseflow:${MONGO_PASSWORD:?run make up}@mongo:27017/?authSource=admin",
+        "REDIS_URL": "redis://:${REDIS_PASSWORD:?run make up}@redis:6379",
+        "S3_ORIGIN": "http://minio:9000",
+        "S3_PUBLIC_ORIGIN": "${S3_PUBLIC_ORIGIN:-http://localhost:9000}",
+        "S3_APP_SECRET": "${S3_APP_SECRET:?run make up}",
+        "INTERNAL_HMAC": "${INTERNAL_HMAC:?run make up}",
+        "TOKEN_ISSUER": "urn:pulseflow",
+        "NODE_ENV": "production",
+        "JWKS_URL": "http://api-gateway:3000/.well-known/jwks.json"
+      },
+      "depends_on": {
+        "api-gateway": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "bun -e \"fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1))\""
+        ],
+        "interval": "5s",
+        "timeout": "4s",
+        "retries": 48,
+        "start_period": "10s"
+      }
+    }
+  },
+  "volumes": {
+    "postgres": {},
+    "mongo": {},
+    "redis": {},
+    "objects": {}
+  }
+}
