@@ -190,6 +190,28 @@ async function main() {
     );
     assert.equal(probe.bytes, data.length);
     assert.equal(probe.mime, 'text/plain');
+    const keysBefore = (await json(await fetch(base + '/.well-known/jwks.json'))).keys;
+    execFileSync('sh', ['infra/scripts/gen-keys.sh', '.local/keys']);
+    const keysAfter = (await json(await fetch(base + '/.well-known/jwks.json'))).keys;
+    assert.equal(keysAfter.length, keysBefore.length + 1);
+    assert.ok(keysAfter.every((k) => !('d' in k)));
+    assert.equal(
+      (await json(await fetch(P + '/users/me', { headers: bearer(dev.accessToken) }))).id,
+      me.id,
+    );
+    assert.equal(
+      (
+        await json(
+          await fetch(P + '/tasks/' + id + '/probe', {
+            method: 'POST',
+            headers: bearer(dev.accessToken),
+          }),
+        )
+      ).bytes,
+      data.length,
+    );
+    report('overlapping gateway keys and immediate worker JWKS refresh without restart');
+
     assert.equal(pg("SELECT status FROM tasks WHERE id='" + id + "'"), 'COMPLETED');
     const count = execFileSync(
       'docker',

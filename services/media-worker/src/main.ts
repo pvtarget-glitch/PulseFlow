@@ -9,7 +9,7 @@ import { processTask, terminalFail } from './process';
 import type { components } from '../../../contracts/generated/api-types';
 const rt = new Runtime(),
   keys = createRemoteJWKSet(new URL(env('JWKS_URL')), {
-    cooldownDuration: 2000,
+    cooldownDuration: 0,
     timeoutDuration: 3000,
   });
 async function boot() {
@@ -77,6 +77,16 @@ async function boot() {
         if (raw.length > 4096) throw new Fault(413, 'ERR_SIZE', 'Message too large');
         const id = h.get('x-request-id') || '';
         return ctx.run(id, async () => {
+          // Only a signed first-party request can trigger an unknown-kid network refresh.
+          await verifyMessage(
+            env('INTERNAL_HMAC'),
+            'worker:probe',
+            id,
+            h.get('x-timestamp') || '',
+            h.get('x-signature-256') || '',
+            raw,
+            rt.consume,
+          );
           const tok = h.get('authorization') || '';
           let sub;
           try {
@@ -91,15 +101,6 @@ async function boot() {
           } catch {
             throw new Fault(401, 'ERR_AUTH', 'Authentication failed');
           }
-          await verifyMessage(
-            env('INTERNAL_HMAC'),
-            'worker:probe',
-            id,
-            h.get('x-timestamp') || '',
-            h.get('x-signature-256') || '',
-            raw,
-            rt.consume,
-          );
           let data: components['schemas']['Probe'];
           try {
             data = JSON.parse(raw.toString());
