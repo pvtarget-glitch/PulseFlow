@@ -391,7 +391,19 @@ async function main() {
     } finally {
       execFileSync('docker', ['compose', 'start', 'redis']);
     }
-    report('independent liveness and dependency-aware readiness');
+    let recovered = false;
+    for (let i = 0; i < 60; i++) {
+      try {
+        const ready = await fetch(base + '/health/ready', { signal: AbortSignal.timeout(3000) });
+        if (ready.ok) {
+          recovered = true;
+          break;
+        }
+      } catch {}
+      await sleep(500);
+    }
+    assert.ok(recovered, 'readiness must recover after Redis returns');
+    report('independent liveness, dependency-aware readiness and recovery');
   } finally {
     sk.disconnect();
   }

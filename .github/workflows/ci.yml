@@ -57,28 +57,3 @@ jobs:
       - name: Remove disposable CI project
         if: always()
         run: docker compose down --volumes --remove-orphans
-  tag-v1:
-    name: Tag verified v1.0.0 on main
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [quality, compose]
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Annotate the approved stable version without replacing an existing tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$(node -p "require('./package.json').version")" != "1.0.0" ]]; then exit 0; fi
-          if git rev-parse --quiet --verify refs/tags/v1.0.0 >/dev/null; then
-            test "$(git rev-parse 'refs/tags/v1.0.0^{}')" = "$GITHUB_SHA"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a v1.0.0 "$GITHUB_SHA" -m 'PulseFlow v1.0.0: verified quality and Compose acceptance'
-          git push origin refs/tags/v1.0.0
