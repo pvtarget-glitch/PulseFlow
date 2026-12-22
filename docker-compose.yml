@@ -165,6 +165,7 @@
       "image": "stoplight/prism:5",
       "command": [
         "mock",
+        "--no-multiprocess",
         "-h",
         "0.0.0.0",
         "/spec/openapi.yaml"
