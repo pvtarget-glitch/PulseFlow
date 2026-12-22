@@ -15,7 +15,7 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from '@nestjs/common';
-import { ThrottlerGuard, type ThrottlerStorage } from '@nestjs/throttler';
+import { SkipThrottle, ThrottlerGuard, type ThrottlerStorage } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -86,10 +86,14 @@ export class Errors implements ExceptionFilter {
 }
 @Controller()
 export class Http {
-  @Get('health/live') live() {
+  @SkipThrottle()
+  @Get('health/live')
+  live() {
     return { ok: true };
   }
-  @Get('health/ready') async ready() {
+  @SkipThrottle()
+  @Get('health/ready')
+  async ready() {
     try {
       await rt.ready();
       return { ok: true };
@@ -227,16 +231,14 @@ export class Http {
       req.rawBody,
       rt.consume,
     );
-    await rt.events
-      .collection('webhook_events')
-      .insertOne({
-        source,
-        headers: { 'content-type': 'application/json', 'x-request-id': id, 'x-timestamp': t },
-        rawPayload: req.rawBody.toString('utf8'),
-        signatureValid: true,
-        traceId: id,
-        receivedAt: new Date(),
-      });
+    await rt.events.collection('webhook_events').insertOne({
+      source,
+      headers: { 'content-type': 'application/json', 'x-request-id': id, 'x-timestamp': t },
+      rawPayload: req.rawBody.toString('utf8'),
+      signatureValid: true,
+      traceId: id,
+      receivedAt: new Date(),
+    });
     return { accepted: true, traceId: id };
   }
 }

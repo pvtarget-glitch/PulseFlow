@@ -332,6 +332,28 @@ async function main() {
     }
     assert.ok(dlq);
     report('worker restart, terminal failure and durable dead-letter queue');
+    let limited = false;
+    for (let i = 0; i < 122; i++) {
+      const rr = await fetch(P + '/users/me');
+      const problem = await rr.json();
+      if (rr.status === 429) {
+        assert.equal(problem.errorCode, 'ERR_RATE_LIMIT');
+        limited = true;
+        break;
+      }
+      assert.equal(rr.status, 401);
+    }
+    assert.ok(limited, 'shared Redis throttling must enforce the configured window');
+    report('public request-rate ceiling');
+    execFileSync('docker', ['compose', 'stop', 'redis']);
+    try {
+      await json(await fetch(base + '/health/live'));
+      const readiness = await json(await fetch(base + '/health/ready'), 503);
+      assert.equal(readiness.errorCode, 'ERR_READY');
+    } finally {
+      execFileSync('docker', ['compose', 'start', 'redis']);
+    }
+    report('independent liveness and dependency-aware readiness');
   } finally {
     sk.disconnect();
   }
