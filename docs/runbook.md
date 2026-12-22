@@ -38,3 +38,19 @@ bun test ./tests/bun-payload.bun.ts
 ## Дистрибутивы MinIO
 
 Локальный стенд собирает MinIO и mc из опубликованных исходников [minio/minio](https://github.com/minio/minio/releases/tag/RELEASE.2025-10-15T17-29-55Z) и [minio/mc](https://github.com/minio/mc/releases/tag/RELEASE.2025-08-13T08-35-41Z), а не обращается к закрытому образу Quay. Модули проверяются стандартным Go checksum database; первая сборка медленнее. Учитывайте лицензию AGPL-3.0 и статус поддержки этих upstream при внешнем развёртывании. Runtime можно подключить к поддерживаемому совместимому S3 через конфигурацию. npm audit проверяет Node production-зависимости, а не исправность образов или состояние их CVE.
+
+## Однохостовой профиль с внешним TLS
+
+Используйте чистую отдельную установку, не тома демостенда. Для работающего ingress задайте HTTPS-origin шлюза, Keycloak и S3. IP или DNS указываются оператором; примеры ниже не являются работающими адресами.
+
+```sh
+export PUBLIC_ORIGIN=https://gateway.example.org
+export KC_PUBLIC_ORIGIN=https://id.example.org
+export S3_PUBLIC_ORIGIN=https://files.example.org
+sh infra/scripts/bootstrap.sh
+python3 infra/scripts/production-realm.py "$PUBLIC_ORIGIN" .local/production-realm.json
+docker compose -f docker-compose.yml -f compose.prod.yml config --quiet
+docker compose -f docker-compose.yml -f compose.prod.yml up --build --wait --wait-timeout 420 -d
+```
+
+Overlay запускает Keycloak в режиме start, не импортирует демонстрационных пользователей, не запускает Prism и сохраняет публикацию внутренних портов только на loopback. Удалённый HTTPS backchannel должен быть доступен **из контейнера gateway**. На доверенном reverse proxy направьте gateway на 127.0.0.1:3000 (включая WebSocket Upgrade), IdP на :8080, downloads на :9000 с сохранением Host и исходной строки подписи. Перезаписывайте forwarded-заголовки, ограничьте /admin и master realm управляющей сетью. Выдайте пользователям роли в новом realm; сохранение старой БД не импортирует новый realm поверх существующего. Проверьте драйверы, сертификаты и резервное восстановление у себя до перевода трафика.

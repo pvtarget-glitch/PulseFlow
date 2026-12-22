@@ -1,0 +1,18 @@
+# Single-host overlay: TLS terminates at the operator's reverse proxy, not at a public Docker port.
+services:
+  keycloak:
+    command: ["start", "--import-realm"]
+    environment:
+      KC_HOSTNAME: "${KC_PUBLIC_ORIGIN:?Supply the public HTTPS IdP origin}"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+    volumes:
+      - ./.local/production-realm.json:/opt/keycloak/data/import/realm.json:ro
+  api-gateway:
+    environment:
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Supply the public HTTPS gateway origin}"
+      OIDC_BACKCHANNEL: "${KC_PUBLIC_ORIGIN:?Supply the IdP origin}/realms/pulseflow"
+      OIDC_ISSUER: "${KC_PUBLIC_ORIGIN:?Supply the IdP origin}/realms/pulseflow"
+      S3_PUBLIC_ORIGIN: "${S3_PUBLIC_ORIGIN:?Supply the public HTTPS download origin}"
+  prism:
+    profiles: [mock]
