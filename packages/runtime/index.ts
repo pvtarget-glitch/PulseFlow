@@ -34,6 +34,7 @@ export interface Row {
   status: components['schemas']['Status'];
   mime: string;
   source_s3_key: string;
+  attempt_generation: number;
   result_s3_key: string | null;
   error_message: string | null;
   created_at: Date;

@@ -370,6 +370,21 @@ async function main() {
     }
     assert.ok(dlq);
     report('worker restart, terminal failure and durable dead-letter queue');
+    for(const [method,path] of [['GET','overview'],['GET','tasks'],['GET','tasks/'+failed.id+'/trace'],['GET','dlq'],['GET','users'],['GET','audit-logs'],['PATCH','users/'+me.id+'/quota'],['POST','dlq/'+failed.id+'/retry']]){
+      await expect(await fetch(P+'/admin/'+path,{method,headers:bearer(dev.accessToken)}),403,'non-admin '+path);
+      await expect(await fetch(P+'/admin/'+path,{method}),401,'guest '+path);
+    }
+    const hdr=bearer(admin.accessToken), a=P+'/admin/';
+    for(const x of ['overview','tasks?status=FAILED','users','audit-logs','tasks/'+failed.id+'/trace'])await json(await fetch(a+x,{headers:hdr}));
+    assert.ok((await json(await fetch(a+'dlq',{headers:hdr}))).items.some(i=>i.jobId===failed.id));
+    const retry=()=>fetch(a+'dlq/'+failed.id+'/retry',{method:'POST',headers:hdr});
+    const retried=await Promise.all([retry(),retry()].map(r=>r.then(x=>json(x))));
+    assert.deepEqual(retried.map(r=>r.replayed).sort(),[false,true]);
+    const edit=await json(await fetch(a+'users/'+me.id+'/quota',{method:'PATCH',headers:{...hdr,'content-type':'application/json'},body:JSON.stringify({quota_limit:110,reset:true})}));
+    assert.equal(edit.quota_limit,110);assert.equal(edit.quota_used,0);
+    const audit=await json(await fetch(a+'audit-logs?action=ADMIN_DLQ_RETRY',{headers:hdr}));assert.equal(audit.items.filter(x=>x.resource_id===failed.id).length,1);
+    report('all admin endpoints deny anonymous and USER; serialized retry/quota updates and audit');
+
     let limited = false;
     for (let i = 0; i < 122; i++) {
       const rr = await fetch(P + '/users/me');

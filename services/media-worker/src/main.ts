@@ -1,3 +1,4 @@
+import { generationKey } from '../../../packages/runtime/admin';
 import { BucketError } from '../../../packages/runtime/s3-config';
 import { Elysia } from 'elysia';
 import { Worker } from 'bullmq';
@@ -22,7 +23,7 @@ async function boot() {
       ctx.run(job.data.traceId, async () => {
         log.info({ taskId: job.data.taskId, attempt: job.attemptsMade + 1 }, 'processing started');
         try {
-          await processTask(rt, job.data.taskId);
+          await processTask(rt, job.data.taskId, job.data.generation ?? 0);
           log.info({ taskId: job.data.taskId }, 'processing finished');
         } catch (error) {
           log.warn(
@@ -46,7 +47,9 @@ async function boot() {
   worker.on('error', () => log.error('queue worker error'));
   worker.on('failed', (j) => {
     if (j && j.attemptsMade >= (j.opts.attempts ?? 1))
-      void terminalFail(rt, j.data.taskId).catch(() => log.error('terminal update deferred'));
+      void terminalFail(rt, j.data.taskId, j.data.generation ?? 0).catch(() =>
+        log.error('terminal update deferred'),
+      );
   });
   const app = new Elysia({ serve: { maxRequestBodySize: 16384 } })
     .onError(({ error, set, request }) => {
@@ -122,18 +125,19 @@ async function boot() {
     let cursor = '00000000-0000-0000-0000-000000000000';
     while (!stopped) {
       try {
-        const rows = await rt.db.query<{ id: string }[]>(
-          "SELECT id FROM tasks WHERE status IN ('PENDING','PROCESSING') AND created_at<now()-interval '30 seconds' AND id>$1 ORDER BY id LIMIT 50",
+        const rows = await rt.db.query<{ id: string; attempt_generation: number }[]>(
+          "SELECT id,attempt_generation FROM tasks WHERE status IN ('PENDING','PROCESSING') AND created_at<now()-interval '30 seconds' AND id>$1 ORDER BY id LIMIT 50",
           [cursor],
         );
         for (const r of rows) {
-          const j = await rt.queue.getJob(r.id);
+          const j = await rt.queue.getJob(generationKey(r.id, r.attempt_generation));
           if (!j) {
             await rt.db.query(
               "INSERT INTO outbox(kind,task_id) VALUES('job',$1) ON CONFLICT DO NOTHING",
               [r.id],
             );
-          } else if ((await j.getState()) === 'failed') await terminalFail(rt, r.id);
+          } else if ((await j.getState()) === 'failed')
+            await terminalFail(rt, r.id, r.attempt_generation);
         }
         cursor = rows.length === 50 ? rows[49].id : '00000000-0000-0000-0000-000000000000';
       } catch {

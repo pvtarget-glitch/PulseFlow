@@ -48,10 +48,10 @@ async function* envelope(path: string, metrics: Metrics) {
   }
   yield tail.toString('base64') + '"}';
 }
-export async function processTask(rt: Runtime, id: string) {
+export async function processTask(rt: Runtime, id: string, generation = 0) {
   const [row] = await rt.db.query<Row[]>(
-    "WITH active AS (UPDATE tasks SET status='PROCESSING' WHERE id=$1 AND status IN ('PENDING','PROCESSING') RETURNING *) SELECT * FROM active",
-    [id],
+    "WITH active AS (UPDATE tasks SET status='PROCESSING' WHERE id=$1 AND attempt_generation=$2 AND status IN ('PENDING','PROCESSING') RETURNING *) SELECT * FROM active",
+    [id, generation],
   );
   if (!row) return;
   const start = performance.now(),
@@ -99,8 +99,8 @@ export async function processTask(rt: Runtime, id: string) {
     );
     await rt.db.transaction(async (tx) => {
       const out = await tx.query(
-        "WITH done AS (UPDATE tasks SET status='COMPLETED',result_s3_key=$2,metrics=$3,completed_at=now() WHERE id=$1 AND status='PROCESSING' RETURNING id) SELECT * FROM done",
-        [id, result, metrics],
+        "WITH done AS (UPDATE tasks SET status='COMPLETED',result_s3_key=$2,metrics=$3,completed_at=now() WHERE id=$1 AND attempt_generation=$4 AND status='PROCESSING' RETURNING id) SELECT * FROM done",
+        [id, result, metrics, generation],
       );
       if (out.length)
         await tx.query(
@@ -112,28 +112,26 @@ export async function processTask(rt: Runtime, id: string) {
     await rm(dir, { recursive: true, force: true });
   }
 }
-export async function terminalFail(rt: Runtime, id: string) {
+export async function terminalFail(rt: Runtime, id: string, generation = 0) {
   await rt.db.transaction(async (tx) => {
     const out = await tx.query(
-      "WITH dead AS (UPDATE tasks SET status='FAILED',completed_at=now(),error_message='Processing attempts exhausted' WHERE id=$1 AND status IN ('PENDING','PROCESSING') RETURNING id,trace_id) SELECT * FROM dead",
-      [id],
+      "WITH dead AS (UPDATE tasks SET status='FAILED',completed_at=now(),error_message='Processing attempts exhausted' WHERE id=$1 AND attempt_generation=$2 AND status IN ('PENDING','PROCESSING') RETURNING id,trace_id) SELECT * FROM dead",
+      [id, generation],
     );
     if (out.length) {
-      await rt.events
-        .collection('processing_traces')
-        .updateOne(
-          { taskId: id },
-          {
-            $set: {
-              taskId: id,
-              traceId: out[0].trace_id,
-              stages: [{ name: 'failed', durationMs: 0 }],
-              finishedAt: new Date(),
-              error: 'Processing attempts exhausted',
-            },
+      await rt.events.collection('processing_traces').updateOne(
+        { taskId: id },
+        {
+          $set: {
+            taskId: id,
+            traceId: out[0].trace_id,
+            stages: [{ name: 'failed', durationMs: 0 }],
+            finishedAt: new Date(),
+            error: 'Processing attempts exhausted',
           },
-          { upsert: true },
-        );
+        },
+        { upsert: true },
+      );
       await tx.query(
         "INSERT INTO outbox(kind,task_id) VALUES('terminal',$1),('dlq',$1) ON CONFLICT DO NOTHING",
         [id],
