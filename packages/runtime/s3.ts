@@ -18,7 +18,14 @@ export class Objects {
   constructor(
     endpoint: string,
     private config: StorageConfig = storageConfig(),
+    requestDeadlineMs = 60000,
   ) {
+    if (
+      !Number.isSafeInteger(requestDeadlineMs) ||
+      requestDeadlineMs < 1 ||
+      requestDeadlineMs > 60000
+    )
+      throw Error('Invalid storage request deadline');
     this.client = new S3Client({
       endpoint,
       forcePathStyle: config.pathStyle,
@@ -30,7 +37,7 @@ export class Objects {
       requestHandler: {
         httpsAgent: new Agent({ keepAlive: true, rejectUnauthorized: config.verifyTls }),
         connectionTimeout: 4000,
-        requestTimeout: 60000,
+        requestTimeout: requestDeadlineMs,
         throwOnRequestTimeout: true,
       },
     });
