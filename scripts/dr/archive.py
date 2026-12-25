@@ -19,6 +19,10 @@ def files(root):
             yield n,p
 def seal(root,target):
     parts=dict(files(root))
+    # Refuse a snapshot we could not ourselves restore. Include its checksum file.
+    sum_length=sum(67+len(n.encode('ascii')) for n in parts)
+    if len(parts)+1>MAX_FILES or sum(p.stat().st_size for p in parts.values())+sum_length>MAX_BYTES:
+        raise ValueError('Snapshot exceeds restore limits')
     with (root/'SHA256SUMS').open('x') as out:
         for n,p in parts.items():out.write(digest(p)+'  '+n+'\n')
     with tarfile.open(target,'x:gz') as t:

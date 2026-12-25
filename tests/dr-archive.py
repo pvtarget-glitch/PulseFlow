@@ -8,6 +8,14 @@ with tempfile.TemporaryDirectory() as folder:
     for n in ['postgres.dump','keycloak.dump','mongo.archive.gz','redis/appendonly.aof.manifest','config/env','config/keys/current','s3/raw/index.json','s3/processed/index.json']:
         p=d/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('[]')
     (d/'manifest.json').write_text(json.dumps({'format':1,'tasks':1,'objects':{'raw':0,'processed':0}}))
+    import archive
+    for limit in ['MAX_FILES','MAX_BYTES']:
+        original=getattr(archive,limit);setattr(archive,limit,1)
+        try:seal(d,root/'oversize.tar.gz')
+        except ValueError:pass
+        else:raise AssertionError('Cannot create a snapshot which restore would reject')
+        finally:setattr(archive,limit,original)
+        assert not (root/'oversize.tar.gz').exists() and not (d/'SHA256SUMS').exists()
     tar=root/'backup.tar.gz';seal(d,tar)
     target=root/'success';target.mkdir();verify(tar,target,digest(tar))
     try:verify(tar,root/'wrong','0'*64)
