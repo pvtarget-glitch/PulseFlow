@@ -91,11 +91,8 @@ export async function processTask(rt: Runtime, id: string, generation = 0) {
     await rt.s3.putObject(RESULT, id + '.manifest.json.gz', bz, bz.length, {
       'Content-Type': 'application/gzip',
     });
-    const size = Bun.file(artifact).size;
     mark('artifact');
-    await rt.s3.putObject(RESULT, result, createReadStream(artifact), size, {
-      'Content-Type': 'application/gzip',
-    });
+    await rt.s3.putFileObject(RESULT, result, Bun.file(artifact), 'application/gzip');
     metrics.durationMs = Math.round(performance.now() - start);
     mark('trace');
     await rt.events.collection('processing_traces').updateOne(
