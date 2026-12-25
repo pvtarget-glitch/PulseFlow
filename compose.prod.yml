@@ -11,8 +11,9 @@ services:
   api-gateway:
     environment:
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Supply the public HTTPS gateway origin}"
+      ADMIN_UI_ORIGIN: "${PUBLIC_ORIGIN:?Supply the public HTTPS gateway origin}"
       OIDC_BACKCHANNEL: "${KC_PUBLIC_ORIGIN:?Supply the IdP origin}/realms/pulseflow"
       OIDC_ISSUER: "${KC_PUBLIC_ORIGIN:?Supply the IdP origin}/realms/pulseflow"
-      S3_PUBLIC_ORIGIN: "${S3_PUBLIC_ORIGIN:?Supply the public HTTPS download origin}"
+      S3_PUBLIC_ENDPOINT: "${S3_PUBLIC_ENDPOINT:-${S3_PUBLIC_ORIGIN:?Supply the public HTTPS download origin}}"
   prism:
     profiles: [mock]
