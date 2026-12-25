@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sh tests/dr-recovery.sh
       - if: always()
-        run: . ./scripts/staging-paths.sh; if test -f "$stage_env"; then sh scripts/staging-compose.sh down --volumes --remove-orphans; fi
+        run: . ./scripts/staging-paths.sh; if test -f "$stage_env" && test "$(cat "$stage_dir/disposable-dr" 2>/dev/null)" = "$stage_project"; then sh scripts/staging-compose.sh down --volumes --remove-orphans; fi
   performance:
     needs: quality
     runs-on: ubuntu-latest
