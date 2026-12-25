@@ -31,6 +31,7 @@ export class Objects {
         httpsAgent: new Agent({ keepAlive: true, rejectUnauthorized: config.verifyTls }),
         connectionTimeout: 4000,
         requestTimeout: 60000,
+        throwOnRequestTimeout: true,
       },
     });
 
