@@ -10,3 +10,4 @@ coverage/
 *.p12
 .env.*
 !.env.example
+__pycache__/

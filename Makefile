@@ -22,3 +22,9 @@ staging-verify:
 	sh scripts/verify-https-staging.sh
 staging-down:
 	sh scripts/staging-compose.sh down
+
+.PHONY: backup restore
+backup:
+	sh scripts/backup.sh
+restore:
+	sh scripts/restore.sh "$(BACKUP)" --target "$(TARGET)" --sha256 "$(SHA256)"
