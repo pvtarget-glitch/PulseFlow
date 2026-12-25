@@ -11,7 +11,7 @@ export async function deliver(rt: Runtime) {
     await ctx.run(r.trace_id, async () => {
       const gen = r.attempt_generation;
       const jobId = generationKey(r.id, gen);
-      const data = { taskId: r.id, traceId: r.trace_id, generation: gen };
+      const data = { taskId: r.id, traceId: r.trace_id };
       if (w.kind === 'job') {
         await rt.queue.add('process', data, {
           jobId,

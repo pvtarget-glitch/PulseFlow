@@ -41,6 +41,16 @@ export function parseJob(job: string) {
   if (!m) throw new Fault(400, 'ERR_ID', 'Invalid job identifier');
   return { id: adminID(m[1]), generation: Number(m[2] || 0) };
 }
+/** Retry generation belongs to BullMQ transport metadata, not the v1.0 wire payload. */
+export function jobGeneration(taskId: string, key: string | undefined) {
+  if (!key) return undefined;
+  try {
+    const v = parseJob(key);
+    return v.id === taskId ? v.generation : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export async function editQuota(
   tx: EntityManager,
   actor: string,
