@@ -1,0 +1,29 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./${STAGE_DIR:-.local}/metrics-token:/run/secrets/metrics-token:ro
+      - ./${STAGE_DIR:-.local}/prometheus:/prometheus
+  grafana:
+    image: grafana/grafana:12.3.0
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-password
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+    ports: ['127.0.0.1:3003:3000']
+    volumes:
+      - ./${STAGE_DIR:-.local}/grafana-password:/run/secrets/grafana-password:ro
+      - ./${STAGE_DIR:-.local}/grafana:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/pulseflow-dashboards:ro

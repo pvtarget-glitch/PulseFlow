@@ -41,6 +41,13 @@ jobs:
           curl --retry 5 --retry-connrefused -fsS http://localhost:4010/health/live
       - name: Provision isolated stack and build both images
         run: make up
+      - name: Verify the external S3 contract on a disposable compatible endpoint
+        run: node --import tsx tests/external-s3.integration.ts
+      - name: Native worker PUT of a multi-MiB artifact against real MinIO
+        run: |
+          set -o pipefail
+          docker compose run --rm --no-deps -T -e PF_S3_FIXTURE=disposable media-worker bun dist/tests/s3-large-fixture.js | tee .local/large-check.log
+          grep -Fx 'PASS signed native Bun file PUT and exact 4 MiB readback on MinIO' .local/large-check.log
       - name: Real admin panel OIDC, roles and operator interactions on desktop and mobile
         working-directory: apps/admin-ui
         run: |
@@ -85,3 +92,13 @@ jobs:
       - run: sh tests/dr-recovery.sh
       - if: always()
         run: . ./scripts/staging-paths.sh; if test -f "$stage_env"; then sh scripts/staging-compose.sh down --volumes --remove-orphans; fi
+  performance:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sh tests/perf/stand.sh

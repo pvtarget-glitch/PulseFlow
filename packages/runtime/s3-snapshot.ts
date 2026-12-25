@@ -28,6 +28,7 @@ async function main() {
         httpsAgent: new Agent({ rejectUnauthorized: cfg.verifyTls }),
         connectionTimeout: 5000,
         requestTimeout: 60000,
+        throwOnRequestTimeout: true,
       },
     });
   try {

@@ -1,3 +1,4 @@
+import { authorizeMetric, registry, renderMetrics, jobs } from '../../../packages/runtime/metrics';
 import { generationKey } from '../../../packages/runtime/admin';
 import { BucketError } from '../../../packages/runtime/s3-config';
 import { Elysia } from 'elysia';
@@ -22,6 +23,7 @@ async function boot() {
     (job) =>
       ctx.run(job.data.traceId, async () => {
         log.info({ taskId: job.data.taskId, attempt: job.attemptsMade + 1 }, 'processing started');
+        const end = jobs.startTimer();
         try {
           await processTask(rt, job.data.taskId, job.data.generation ?? 0);
           log.info({ taskId: job.data.taskId }, 'processing finished');
@@ -31,6 +33,8 @@ async function boot() {
             'processing attempt failed',
           );
           throw error;
+        } finally {
+          end();
         }
       }),
     {
@@ -63,6 +67,12 @@ async function boot() {
         traceId: correlation(request.headers.get('x-request-id') || undefined),
         timestamp: new Date().toISOString(),
       };
+    })
+    .get('/metrics', async ({ request, set }) => {
+      if (!authorizeMetric(request.headers.get('authorization')))
+        throw new Fault(401, 'ERR_METRICS_AUTH', 'Authentication required');
+      set.headers['content-type'] = registry.contentType;
+      return await renderMetrics(rt);
     })
     .get('/health', async () => {
       try {

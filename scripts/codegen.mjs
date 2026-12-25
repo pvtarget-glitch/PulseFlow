@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 mkdirSync('contracts/generated', { recursive: true });
 execFileSync(
   'node_modules/.bin/openapi-typescript',
@@ -16,4 +16,14 @@ export function client(baseUrl: string, token: string) {
   return createClient<paths>({ baseUrl, headers: { Authorization: 'Bearer ' + token }, redirect: 'error' });
 }
 `,
+);
+
+const routes = Object.keys(JSON.parse(readFileSync('contracts/openapi.yaml', 'utf8')).paths)
+  .map((p) => p.replace(/\{([^}]+)\}/g, ':$1'))
+  .sort();
+writeFileSync(
+  'contracts/generated/metric-routes.ts',
+  '// Generated controller templates, never user-supplied paths.\nexport const metricRoutes=new Set<string>(' +
+    JSON.stringify(routes) +
+    ');\n',
 );

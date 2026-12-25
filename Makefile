@@ -28,3 +28,8 @@ backup:
 	sh scripts/backup.sh
 restore:
 	sh scripts/restore.sh "$(BACKUP)" --target "$(TARGET)" --sha256 "$(SHA256)"
+
+.PHONY: observe
+observe:
+	sh infra/scripts/bootstrap.sh
+	docker compose -f docker-compose.yml -f compose.observability.yml up -d --build --wait

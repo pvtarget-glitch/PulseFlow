@@ -6,7 +6,7 @@ test('HTTP and event contracts: security boundaries, stream input and error enve
   const spec = parse(readFileSync('contracts/openapi.yaml', 'utf8')),
     a = parse(readFileSync('contracts/asyncapi.yaml', 'utf8'));
   assert.equal(spec.openapi, '3.1.0');
-  assert.equal(Object.keys(spec.paths).length, 26);
+  assert.equal(Object.keys(spec.paths).length, 27);
   assert.ok(spec.paths['/api/v1/tasks'].post.requestBody.content['multipart/form-data']);
   assert.deepEqual(spec.paths['/internal/v1/tasks/sync-probe'].post.security, [{ bearer: [] }]);
   assert.deepEqual(Object.keys(a.channels).sort(), [

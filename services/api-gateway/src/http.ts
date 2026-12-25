@@ -1,4 +1,10 @@
 import {
+  authorizeMetric,
+  registry,
+  renderMetrics,
+  tasksCreated,
+} from '../../../packages/runtime/metrics';
+import {
   Controller,
   Get,
   Post,
@@ -103,6 +109,12 @@ export class Errors implements ExceptionFilter {
 }
 @Controller()
 export class Http {
+  @Get('metrics') @SkipThrottle() async prometheus(@Req() req: Request, @Res() res: Response) {
+    if (!authorizeMetric(req.get('authorization')))
+      throw new Fault(401, 'ERR_METRICS_AUTH', 'Authentication required');
+    res.setHeader('content-type', registry.contentType);
+    res.send(await renderMetrics(rt));
+  }
   @SkipThrottle()
   @Get('health/live')
   live() {
@@ -179,6 +191,7 @@ export class Http {
       req.header('idempotency-key') || '',
       trace(),
     );
+    if (code === 201) tasksCreated.inc({ status: 'PENDING' });
     res.status(code);
     return body;
   }

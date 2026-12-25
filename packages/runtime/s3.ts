@@ -1,3 +1,4 @@
+import { storageTime } from './metrics';
 import {
   S3Client,
   GetObjectCommand,
@@ -17,7 +18,14 @@ export class Objects {
   constructor(
     endpoint: string,
     private config: StorageConfig = storageConfig(),
+    requestDeadlineMs = 60000,
   ) {
+    if (
+      !Number.isSafeInteger(requestDeadlineMs) ||
+      requestDeadlineMs < 1 ||
+      requestDeadlineMs > 60000
+    )
+      throw Error('Invalid storage request deadline');
     this.client = new S3Client({
       endpoint,
       forcePathStyle: config.pathStyle,
@@ -29,9 +37,38 @@ export class Objects {
       requestHandler: {
         httpsAgent: new Agent({ keepAlive: true, rejectUnauthorized: config.verifyTls }),
         connectionTimeout: 4000,
-        requestTimeout: 60000,
+        requestTimeout: requestDeadlineMs,
+        throwOnRequestTimeout: true,
       },
     });
+
+    this.client.middlewareStack.add(
+      (next, ctx) => async (args) => {
+        const name = ctx.commandName || 'Other';
+        const operation = [
+          'CreateBucketCommand',
+          'HeadBucketCommand',
+          'HeadObjectCommand',
+          'PutObjectCommand',
+          'GetObjectCommand',
+          'DeleteObjectCommand',
+        ].includes(name)
+          ? name
+          : 'Other';
+        const bucket = (args.input as { Bucket?: string }).Bucket;
+        const end = storageTime.startTimer({
+          operation,
+          bucket:
+            bucket === config.raw ? 'raw' : bucket === config.processed ? 'processed' : 'other',
+        });
+        try {
+          return await next(args);
+        } finally {
+          end();
+        }
+      },
+      { step: 'initialize', name: 'pulseflowStorageTiming' },
+    );
   }
   async bucketExists(b: string) {
     await this.client.send(new HeadBucketCommand({ Bucket: b }));
@@ -90,6 +127,45 @@ export class Objects {
         ContentType: metadata['Content-Type'],
       }),
     );
+  }
+  /** Bun streams a disk-backed Blob at a known length; the private write URL never leaves the worker. */
+  async putFileObject(bucket: string, key: string, file: Blob, mime: string) {
+    const end = storageTime.startTimer({
+      operation: 'PutObjectCommand',
+      bucket:
+        bucket === this.config.processed
+          ? 'processed'
+          : bucket === this.config.raw
+            ? 'raw'
+            : 'other',
+    });
+    try {
+      const signed = await getSignedUrl(
+        this.client,
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ContentLength: file.size,
+          ContentType: mime,
+        }),
+        { expiresIn: 120, signableHeaders: new Set(['content-length', 'content-type']) },
+      );
+      const res = await fetch(signed, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': mime, 'Content-Length': String(file.size) },
+        redirect: 'error',
+        signal: AbortSignal.timeout(60000),
+        tls: { rejectUnauthorized: this.config.verifyTls },
+      });
+      await res.body?.cancel();
+      if (!res.ok) throw new Error('Artifact upload rejected');
+    } catch {
+      // Never retain an SDK URL, signed query string, or provider error body in BullMQ.
+      throw new Error('Artifact upload failed');
+    } finally {
+      end();
+    }
   }
   async removeObject(b: string, k: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: b, Key: k }));

@@ -31,3 +31,5 @@ if p.is_file():
  if bytes((92,110)) in b:
   tmp=p.with_name('accounts.repair');tmp.write_bytes(b.replace(bytes((92,110)),bytes([10])));os.chmod(tmp,0o600);os.replace(tmp,p)
 REPAIR
+
+sh infra/scripts/observability-secrets.sh .env .local

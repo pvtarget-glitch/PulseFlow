@@ -1,0 +1,202 @@
+{
+  "uid": "pulseflow-ops",
+  "title": "PulseFlow \u00b7 Operations",
+  "schemaVersion": 40,
+  "refresh": "15s",
+  "timezone": "utc",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Gateway requests / second",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(pulseflow_http_requests_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Gateway latency p95 (s)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by (le)(rate(pulseflow_http_request_duration_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Gateway latency p99 (s)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.99,sum by (le)(rate(pulseflow_http_request_duration_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Queue depth / DLQ",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue,state)(pulseflow_bullmq_queue_jobs)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Worker p95 (s)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by(le)(rate(pulseflow_worker_job_duration_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "S3 p95 by operation (s)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by (le,operation)(rate(pulseflow_s3_operation_duration_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Resident memory (bytes)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (service)(process_resident_memory_bytes)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "CPU (cores)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service)(rate(process_cpu_seconds_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "5xx responses / second",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pulseflow-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(pulseflow_http_requests_total{status_code=~\"5..\"}[5m]))"
+        }
+      ]
+    }
+  ]
+}
