@@ -1,0 +1,35 @@
+{
+  auto_https disable_redirects
+  skip_install_trust
+  admin off
+}
+(hardening) {
+  tls internal
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy strict-origin-when-cross-origin
+    -Server
+  }
+}
+https://staging.pulseflow.local:8443 {
+  import hardening
+  header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss://staging.pulseflow.local:8443; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+  @api path /api/* /.well-known/* /health/* /socket.io/* /ws/*
+  handle @api {
+    reverse_proxy api-gateway:3000
+  }
+}
+https://auth.staging.pulseflow.local:8443 {
+  import hardening
+  reverse_proxy keycloak:8080
+}
+https://s3.staging.pulseflow.local:8443 {
+  import hardening
+  @read method GET HEAD
+  handle @read {
+    reverse_proxy minio:9000
+  }
+  respond 405
+}
