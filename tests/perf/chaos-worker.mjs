@@ -3,6 +3,14 @@ const dc=guard(),base='http://localhost:3000/api/v1',token=readFileSync('.local/
 const sql=s=>dc('exec','-T','postgres','psql','-XAt','-v','ON_ERROR_STOP=1','-U','pulseflow','-d','pulseflow','-c',s);
 const me=async()=>await(await fetch(base+'/users/me',{headers})).json();
 const initial=(await me()).quota_used, data=randomBytes(4*1024*1024),hash=createHash('sha256').update(data).digest('hex'), ids=[];
+// Disposable DB only: record actual terminal transitions, without a UNIQUE constraint
+// that could conceal double completion. This observer is not a production migration.
+sql(`CREATE TABLE pf_chaos_completed (task_id uuid NOT NULL);
+CREATE FUNCTION pf_chaos_observe_completed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN INSERT INTO pf_chaos_completed(task_id) VALUES(NEW.id); RETURN NEW; END $$;
+CREATE TRIGGER pf_chaos_completion AFTER UPDATE OF status ON tasks FOR EACH ROW
+WHEN (OLD.status IS DISTINCT FROM NEW.status AND NEW.status='COMPLETED')
+EXECUTE FUNCTION pf_chaos_observe_completed()`);
 dc('stop','media-worker');
 try{for(let batch=0;batch<4;batch++){
  await Promise.all(Array.from({length:5},async()=>{const f=new FormData();f.append('file',new Blob([data],{type:'application/octet-stream'}),'fixture.bin');const r=await fetch(base+'/tasks',{method:'POST',headers:{...headers,'idempotency-key':'chaos-'+randomUUID()},body:f});assert.equal(r.status,201);const {id}=await r.json();assert.match(id,/^[a-f0-9-]{36}$/);ids.push(id);}));
@@ -20,6 +28,8 @@ if(count('COMPLETED')!==20){
  process.stdout.write('PF_CHAOS_DIAG '+JSON.stringify(groups)+'\n');
 }
 assert.equal(count('COMPLETED'),20);
-assert.equal((await me()).quota_used-initial,20);assert.equal(Number(sql("SELECT count(*) FROM audit_logs WHERE action='task.created' AND resource_id IN ("+list+')')),20);
+assert.equal((await me()).quota_used-initial,20);
+assert.equal(Number(sql("SELECT count(*) FROM (SELECT resource_id FROM audit_logs WHERE action='task.created' AND resource_id IN ("+list+") GROUP BY resource_id HAVING count(*)=1) once_per_task")),20);
+assert.equal(sql("SELECT count(*) || ':' || count(DISTINCT task_id) FROM pf_chaos_completed WHERE task_id IN ("+list+")"),'20:20');
 for(const id of ids){const task=await(await fetch(base+'/tasks/'+id,{headers})).json();assert.equal(task.metrics.sha256,hash);const u=new URL(task.resultUrl);assert.equal(u.origin,'http://localhost:9000');const r=await fetch(u);assert.equal(r.status,200);const obj=JSON.parse(gunzipSync(Buffer.from(await r.arrayBuffer())));assert.deepEqual(Buffer.from(obj.payloadBase64,'base64'),data);}
-process.stdout.write('PF_CHAOS '+JSON.stringify({submitted:20,completed:20,quota_charges:20,verified_artifacts:20,processing_at_kill:inflight,recovery_and_verification_seconds:(Date.now()-t)/1000})+'\n');
+process.stdout.write('PF_CHAOS '+JSON.stringify({submitted:20,completed:20,quota_charges:20,observed_terminal_transitions:20,verified_artifacts:20,processing_at_kill:inflight,recovery_and_verification_seconds:(Date.now()-t)/1000})+'\n');
