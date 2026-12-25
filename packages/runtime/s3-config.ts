@@ -56,8 +56,9 @@ export function storageConfig(e: NodeJS.ProcessEnv = process.env): StorageConfig
       (internal === local ? 'http://localhost:9000' : internal),
     'S3_PUBLIC_ENDPOINT',
   );
-  const key = e.S3_ACCESS_KEY_ID || (internal === local ? 'pulseflow-app' : '');
-  const secret = e.S3_SECRET_ACCESS_KEY || (internal === local ? e.S3_APP_SECRET : '');
+  const legacy = internal === local || (!e.S3_INTERNAL_ENDPOINT && !!e.S3_ORIGIN);
+  const key = e.S3_ACCESS_KEY_ID || (legacy ? 'pulseflow-app' : '');
+  const secret = e.S3_SECRET_ACCESS_KEY || (legacy ? e.S3_APP_SECRET : '');
   if (!key || !secret) throw Error('Missing storage credentials');
   const verifyTls = flag(e.S3_TLS_REJECT_UNAUTHORIZED, true, 'S3_TLS_REJECT_UNAUTHORIZED');
   if (!verifyTls && e.PULSEFLOW_ENV !== 'staging')

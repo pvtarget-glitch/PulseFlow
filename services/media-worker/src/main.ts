@@ -1,5 +1,5 @@
 import { authorizeMetric, registry, renderMetrics, jobs } from '../../../packages/runtime/metrics';
-import { generationKey } from '../../../packages/runtime/admin';
+import { generationKey, jobGeneration } from '../../../packages/runtime/admin';
 import { BucketError } from '../../../packages/runtime/s3-config';
 import { Elysia } from 'elysia';
 import { Worker } from 'bullmq';
@@ -25,7 +25,9 @@ async function boot() {
         log.info({ taskId: job.data.taskId, attempt: job.attemptsMade + 1 }, 'processing started');
         const end = jobs.startTimer();
         try {
-          await processTask(rt, job.data.taskId, job.data.generation ?? 0);
+          const gen = jobGeneration(job.data.taskId, job.id);
+          if (gen === undefined) throw Error('Invalid queue job identity');
+          await processTask(rt, job.data.taskId, gen);
           log.info({ taskId: job.data.taskId }, 'processing finished');
         } catch (error) {
           log.warn(
@@ -50,10 +52,9 @@ async function boot() {
   );
   worker.on('error', () => log.error('queue worker error'));
   worker.on('failed', (j) => {
-    if (j && j.attemptsMade >= (j.opts.attempts ?? 1))
-      void terminalFail(rt, j.data.taskId, j.data.generation ?? 0).catch(() =>
-        log.error('terminal update deferred'),
-      );
+    const gen = j ? jobGeneration(j.data.taskId, j.id) : undefined;
+    if (j && gen !== undefined && j.attemptsMade >= (j.opts.attempts ?? 1))
+      void terminalFail(rt, j.data.taskId, gen).catch(() => log.error('terminal update deferred'));
   });
   const app = new Elysia({ serve: { maxRequestBodySize: 16384 } })
     .onError(({ error, set, request }) => {

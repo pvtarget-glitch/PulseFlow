@@ -65,3 +65,13 @@ test('bucket bootstrap only creates on explicit 404, never on a denied HEAD', as
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
+test('the v1.0 non-default S3_ORIGIN and S3_APP_SECRET still work without explicit new keys', () => {
+  const c = storageConfig({
+    S3_ORIGIN: 'https://existing.example.test',
+    S3_PUBLIC_ORIGIN: 'https://public.example.test',
+    S3_APP_SECRET: 'old-installation-fixture',
+  });
+  assert.equal(c.credentials.accessKeyId, 'pulseflow-app');
+  assert.equal(c.public, 'https://public.example.test');
+  assert.equal(c.autoCreate, false);
+});

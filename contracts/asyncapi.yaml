@@ -19,10 +19,6 @@
               "traceId": {
                 "type": "string",
                 "format": "uuid"
-              },
-              "generation": {
-                "type": "integer",
-                "minimum": 0
               }
             },
             "required": [
@@ -46,10 +42,6 @@
               "traceId": {
                 "type": "string",
                 "format": "uuid"
-              },
-              "generation": {
-                "type": "integer",
-                "minimum": 0
               }
             },
             "required": [
@@ -78,10 +70,6 @@
               },
               "reason": {
                 "type": "string"
-              },
-              "generation": {
-                "type": "integer",
-                "minimum": 0
               }
             },
             "required": [
@@ -109,10 +97,6 @@
               },
               "reason": {
                 "type": "string"
-              },
-              "generation": {
-                "type": "integer",
-                "minimum": 0
               }
             },
             "required": [
@@ -156,10 +140,6 @@
                     "type": "null"
                   }
                 ]
-              },
-              "generation": {
-                "type": "integer",
-                "minimum": 0
               }
             },
             "required": [
@@ -203,10 +183,6 @@
                     "type": "null"
                   }
                 ]
-              },
-              "generation": {
-                "type": "integer",
-                "minimum": 0
               }
             },
             "required": [

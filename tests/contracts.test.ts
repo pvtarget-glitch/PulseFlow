@@ -20,3 +20,23 @@ test('HTTP and event contracts: security boundaries, stream input and error enve
     'Existing task, no extra charge',
   );
 });
+test('all v1.0 HTTP operations, schemas, security schemes and original event payloads are unchanged', async () => {
+  const { createHash } = await import('node:crypto');
+  const api = JSON.parse(readFileSync('contracts/openapi.yaml', 'utf8')),
+    events = JSON.parse(readFileSync('contracts/asyncapi.yaml', 'utf8'));
+  const baseline: Record<string, { keys: string[]; sha256: string }> = JSON.parse(
+    readFileSync('tests/v1-contract-fingerprint.json', 'utf8'),
+  );
+  const groups: Record<string, Record<string, unknown>> = {
+    paths: api.paths,
+    schemas: api.components.schemas,
+    securitySchemes: api.components.securitySchemes,
+    channels: events.channels,
+  };
+  for (const [name, v] of Object.entries(baseline)) {
+    const digest = createHash('sha256')
+      .update(JSON.stringify(v.keys.map((k) => [k, groups[name][k]])))
+      .digest('hex');
+    assert.equal(digest, v.sha256, name);
+  }
+});
