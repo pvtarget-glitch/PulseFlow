@@ -234,7 +234,8 @@
         "S3_BUCKET_PROCESSED": "${S3_BUCKET_PROCESSED:-}",
         "S3_TLS_REJECT_UNAUTHORIZED": "${S3_TLS_REJECT_UNAUTHORIZED:-}",
         "S3_AUTO_CREATE_BUCKETS": "${S3_AUTO_CREATE_BUCKETS:-}",
-        "PULSEFLOW_ENV": "${PULSEFLOW_ENV:-}"
+        "PULSEFLOW_ENV": "${PULSEFLOW_ENV:-}",
+        "ADMIN_UI_ORIGIN": "${ADMIN_UI_ORIGIN:-http://localhost:3002}"
       },
       "depends_on": {
         "postgres": {
@@ -325,6 +326,40 @@
         "timeout": "4s",
         "retries": 48,
         "start_period": "10s"
+      }
+    },
+    "admin-ui": {
+      "build": {
+        "context": ".",
+        "dockerfile": "apps/admin-ui/Dockerfile"
+      },
+      "ports": [
+        "127.0.0.1:3002:8080"
+      ],
+      "read_only": true,
+      "tmpfs": [
+        "/tmp:size=16m,mode=1777"
+      ],
+      "user": "101:101",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "wget -qO /dev/null http://127.0.0.1:8080/admin/"
+        ],
+        "interval": "5s",
+        "timeout": "3s",
+        "retries": 30
+      },
+      "depends_on": {
+        "api-gateway": {
+          "condition": "service_healthy"
+        }
       }
     }
   },

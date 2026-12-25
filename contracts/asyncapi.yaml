@@ -220,6 +220,40 @@
           }
         }
       }
+    },
+    "admin.task": {
+      "description": "ADMIN-only /admin Socket.IO namespace. No signed URLs or payloads. Role and expiration rechecked on delivery.",
+      "subscribe": {
+        "message": {
+          "name": "admin.task",
+          "payload": {
+            "type": "object",
+            "required": [
+              "taskId",
+              "status",
+              "at"
+            ],
+            "properties": {
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "FAILED",
+                  "COMPLETED"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
     }
   },
   "components": {

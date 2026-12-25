@@ -1,6 +1,8 @@
 // Run against the disposable localhost Compose project only. Never print tokens or signed URLs.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import {promisify} from 'node:util';
+const docker=async(args,options={})=>(await promisify(execFile)('docker',args,{encoding:'utf8',timeout:120000,...options})).stdout;
 import { readFileSync } from 'node:fs';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
@@ -213,9 +215,7 @@ async function main() {
     report('overlapping gateway keys and immediate worker JWKS refresh without restart');
 
     assert.equal(pg("SELECT status FROM tasks WHERE id='" + id + "'"), 'COMPLETED');
-    const count = execFileSync(
-      'docker',
-      [
+    const count = await docker([
         'compose',
         'exec',
         '-T',
@@ -322,12 +322,12 @@ async function main() {
     assert.match(linked.link_token, /^[\w-]{43}$/);
     report('one-time Telegram link issuance; no external message sent');
     // Stop worker, submit then deliberately remove this test object via its authenticated SDK. Restart for 3 attempts and inspect DLQ.
-    execFileSync('docker', ['compose', 'stop', 'media-worker']);
+    await docker(['compose', 'stop', 'media-worker']);
     let failed;
     try {
       failed = await json(await create(dev.accessToken, randomUUID()), 201);
       const fid = sqlId(failed.id);
-      execFileSync('docker', [
+      await docker([
         'compose',
         'exec',
         '-T',
@@ -338,7 +338,7 @@ async function main() {
         fid,
       ]);
     } finally {
-      execFileSync('docker', ['compose', 'start', 'media-worker']);
+      await docker(['compose', 'start', 'media-worker']);
     }
     let state;
     for (let i = 0; i < 80; i++) {
@@ -351,9 +351,7 @@ async function main() {
     assert.equal(state.status, 'FAILED');
     let dlq = false;
     for (let i = 0; i < 10 && !dlq; i++) {
-      const out = execFileSync(
-        'docker',
-        [
+      const out = await docker([
           'compose',
           'exec',
           '-T',
@@ -398,13 +396,13 @@ async function main() {
     }
     assert.ok(limited, 'shared Redis throttling must enforce the configured window');
     report('public request-rate ceiling');
-    execFileSync('docker', ['compose', 'stop', 'redis']);
+    await docker(['compose', 'stop', 'redis']);
     try {
       await json(await fetch(base + '/health/live'));
       const readiness = await json(await fetch(base + '/health/ready'), 503);
       assert.equal(readiness.errorCode, 'ERR_READY');
     } finally {
-      execFileSync('docker', ['compose', 'start', 'redis']);
+      await docker(['compose', 'start', 'redis']);
     }
     let recovered = false;
     for (let i = 0; i < 60; i++) {

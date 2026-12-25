@@ -19,7 +19,18 @@ import { SkipThrottle, ThrottlerGuard, type ThrottlerStorage } from '@nestjs/thr
 import { APP_GUARD } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { Access, rt, ring, Roles, login, callback, refresh, type UserReq } from './auth';
+import {
+  Access,
+  rt,
+  ring,
+  Roles,
+  login,
+  panelExchange,
+  panelOrigin,
+  callback,
+  refresh,
+  type UserReq,
+} from './auth';
 import { ingest } from './tasks';
 import { Fault, digest, opaque, sign, verifyMessage } from '../../../packages/shared-crypto';
 import { uuid4, correlation } from '../../../packages/shared-crypto/identity';
@@ -109,6 +120,28 @@ export class Http {
   }
   @Get('.well-known/jwks.json') keys() {
     return ring.publicSet();
+  }
+  @Get('api/v1/admin-auth/login') panelStart(@Res() res: Response) {
+    return login(res, true);
+  }
+  @Post('api/v1/admin-auth/exchange') @HttpCode(200) exchangePanel(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return panelExchange(req, res);
+  }
+  @Post('api/v1/admin-auth/logout') @HttpCode(200) async logoutPanel(
+    @Req() req: Request,
+    @Body('refreshToken') token: unknown,
+  ) {
+    if (
+      req.get('origin') !== panelOrigin() ||
+      typeof token !== 'string' ||
+      !/^[-\w]{43}$/.test(token)
+    )
+      throw new Fault(400, 'ERR_LOGOUT', 'Invalid panel session');
+    await rt.db.query('DELETE FROM refresh_sessions WHERE token_hash=$1', [digest(token)]);
+    return { ok: true };
   }
   @Get('api/v1/auth/sso/login') signin(@Res() res: Response) {
     return login(res);
