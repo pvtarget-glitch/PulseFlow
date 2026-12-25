@@ -10,6 +10,7 @@ if [ ! -f $stage_env ]; then
   u=$(id -u); g=$(id -g); if [ "$u" = 0 ]; then u=1000; g=1000; fi
   printf 'LOCAL_UID=%s\nLOCAL_GID=%s\n' "$u" "$g" >> "$tmp"; mv "$tmp" $stage_env
 fi
+sh infra/scripts/observability-secrets.sh "$stage_env" "$stage_dir"
 [ -s $stage_dir/keys/current ] || sh infra/scripts/gen-keys.sh $stage_dir/keys
 if [ "$(id -u)" = 0 ]; then chown -R 1000:1000 $stage_dir/keys; fi
 [ -s $stage_dir/realm.json ] || python3 infra/scripts/production-realm.py https://staging.pulseflow.local:8443 $stage_dir/realm.json

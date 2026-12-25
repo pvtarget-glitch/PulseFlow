@@ -1,3 +1,4 @@
+import { requests, latency, httpLabel } from '../../../packages/runtime/metrics';
 import { Admin } from './admin';
 import { BucketError } from '../../../packages/runtime/s3-config';
 import { realtime } from './realtime';
@@ -24,6 +25,12 @@ async function boot() {
   await rt.start(true);
   const app = await NestFactory.create(Gateway, { bodyParser: false, logger: false });
   app.use((req: Request, res: Response, next: NextFunction) => {
+    const start = performance.now();
+    res.once('finish', () => {
+      const labels = httpLabel(req.method, req.route?.path);
+      requests.inc({ ...labels, status_code: String(res.statusCode) });
+      latency.observe(labels, (performance.now() - start) / 1000);
+    });
     const id = correlation(req.header('x-request-id'));
     res.setHeader('X-Request-Id', id);
     res.setHeader('Cache-Control', 'no-store');

@@ -1,3 +1,4 @@
+import { storageTime } from './metrics';
 import {
   S3Client,
   GetObjectCommand,
@@ -32,6 +33,34 @@ export class Objects {
         requestTimeout: 60000,
       },
     });
+
+    this.client.middlewareStack.add(
+      (next, ctx) => async (args) => {
+        const name = ctx.commandName || 'Other';
+        const operation = [
+          'CreateBucketCommand',
+          'HeadBucketCommand',
+          'HeadObjectCommand',
+          'PutObjectCommand',
+          'GetObjectCommand',
+          'DeleteObjectCommand',
+        ].includes(name)
+          ? name
+          : 'Other';
+        const bucket = (args.input as { Bucket?: string }).Bucket;
+        const end = storageTime.startTimer({
+          operation,
+          bucket:
+            bucket === config.raw ? 'raw' : bucket === config.processed ? 'processed' : 'other',
+        });
+        try {
+          return await next(args);
+        } finally {
+          end();
+        }
+      },
+      { step: 'initialize', name: 'pulseflowStorageTiming' },
+    );
   }
   async bucketExists(b: string) {
     await this.client.send(new HeadBucketCommand({ Bucket: b }));

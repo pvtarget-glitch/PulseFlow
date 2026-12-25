@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: PulseFlow operations
+    type: file
+    folder: PulseFlow
+    allowUiUpdates: false
+    options: {path: /var/lib/pulseflow-dashboards}

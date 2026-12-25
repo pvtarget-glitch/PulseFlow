@@ -1,3 +1,4 @@
+import {fixtureLogin} from './fixture-login.mjs';
 // Run against the disposable localhost Compose project only. Never print tokens or signed URLs.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -6,7 +7,6 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { io } from 'socket.io-client';
 const base = 'http://localhost:3000',
-  kc = 'http://localhost:8080',
   P = base + '/api/v1',
   accounts = new Map(
     readFileSync('.local/demo-accounts', 'utf8')
@@ -57,60 +57,7 @@ const sqlId = (id) => {
   assert.match(id, /^[a-f0-9-]{36}$/);
   return id;
 };
-async function oidc(user) {
-  assert.ok(accounts.get(user), 'Missing generated demo account');
-  const first = await fetch(P + '/auth/sso/login', { redirect: 'manual' });
-  await expect(first, 302, 'SSO redirect');
-  const bind = first.headers
-    .getSetCookie()
-    .map((x) => x.split(';')[0])
-    .join('; ');
-  const auth = new URL(first.headers.get('location'));
-  assert.equal(auth.origin, kc);
-  assert.equal(auth.searchParams.get('code_challenge_method'), 'S256');
-  assert.ok(auth.searchParams.get('state'));
-  const jar = new Map();
-  const request = async (url, init = {}) => {
-    assert.equal(new URL(url).origin, kc);
-    const r = await fetch(url, {
-      ...init,
-      headers: { cookie: [...jar].map((x) => x.join('=')).join('; '), ...init.headers },
-      redirect: 'manual',
-    });
-    for (const x of r.headers.getSetCookie()) {
-      const raw = x.split(';')[0],
-        i = raw.indexOf('=');
-      jar.set(raw.slice(0, i), raw.slice(i + 1));
-    }
-    return r;
-  };
-  let res = await request(auth);
-  for (let n = 0; n < 6 && res.status === 302; n++)
-    res = await request(new URL(res.headers.get('location'), auth));
-  const html = await res.text();
-  const form = /<form[^>]+action="([^"]+)"/i.exec(html);
-  assert.ok(form, 'Keycloak login form');
-  const action = new URL(form[1].replaceAll('&amp;', '&'), kc);
-  res = await request(action, {
-    method: 'POST',
-    body: new URLSearchParams({ username: user, password: accounts.get(user), credentialId: '' }),
-  });
-  assert.ok(
-    res.headers.get('location'),
-    'Keycloak did not accept the test login (HTTP ' + res.status + ')',
-  );
-  let cb = new URL(res.headers.get('location'), kc);
-  for (let n = 0; n < 6 && cb.origin === kc; n++) {
-    res = await request(cb);
-    cb = new URL(res.headers.get('location'), kc);
-  }
-  assert.equal(cb.origin, base);
-  assert.equal(cb.pathname, '/api/v1/auth/sso/callback');
-  await expect(await fetch(cb), 401, 'browser binding');
-  const tokens = await json(await fetch(cb, { headers: { cookie: bind } }));
-  await expect(await fetch(cb, { headers: { cookie: bind } }), 401, 'consumed state');
-  return tokens;
-}
+const oidc=(user)=>fixtureLogin(user,accounts);
 const bearer = (t) => ({ authorization: 'Bearer ' + t });
 const data = Buffer.from('PulseFlow E2E ♫\n'.repeat(500));
 const create = (token, key, mime = 'text/plain') => {
