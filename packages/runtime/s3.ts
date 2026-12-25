@@ -5,27 +5,69 @@ import {
   DeleteObjectCommand,
   HeadObjectCommand,
   HeadBucketCommand,
+  CreateBucketCommand,
+  type BucketLocationConstraint,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Readable } from 'node:stream';
-import { env } from './db';
+import { Agent } from 'node:https';
+import { storageConfig, BucketError, type StorageConfig } from './s3-config';
 export class Objects {
   private client: S3Client;
-  constructor(endpoint: string) {
+  constructor(
+    endpoint: string,
+    private config: StorageConfig = storageConfig(),
+  ) {
     this.client = new S3Client({
       endpoint,
-      forcePathStyle: true,
-      region: 'us-east-1',
-      credentials: { accessKeyId: 'pulseflow-app', secretAccessKey: env('S3_APP_SECRET') },
+      forcePathStyle: config.pathStyle,
+      region: config.region,
+      credentials: config.credentials,
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
       maxAttempts: 2,
-      requestHandler: { connectionTimeout: 4000, requestTimeout: 60000 },
+      requestHandler: {
+        httpsAgent: new Agent({ keepAlive: true, rejectUnauthorized: config.verifyTls }),
+        connectionTimeout: 4000,
+        requestTimeout: 60000,
+      },
     });
   }
   async bucketExists(b: string) {
     await this.client.send(new HeadBucketCommand({ Bucket: b }));
     return true;
+  }
+  async ensureBucket(bucket: string, create = this.config.autoCreate) {
+    const status = (e: unknown): number | undefined =>
+      (e as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    try {
+      await this.bucketExists(bucket);
+      return;
+    } catch (e) {
+      if (status(e) === 401 || status(e) === 403) throw new BucketError('ERR_S3_BUCKET_ACCESS');
+      if (status(e) !== 404) throw new BucketError('ERR_S3_BUCKET_UNAVAILABLE');
+      if (!create) throw new BucketError('ERR_S3_BUCKET_NOT_FOUND');
+    }
+    try {
+      await this.client.send(
+        new CreateBucketCommand({
+          Bucket: bucket,
+          ...(this.config.region === 'us-east-1'
+            ? {}
+            : {
+                CreateBucketConfiguration: {
+                  LocationConstraint: this.config.region as BucketLocationConstraint,
+                },
+              }),
+        }),
+      );
+    } catch (e) {
+      if ((e as Error).name !== 'BucketAlreadyOwnedByYou')
+        throw new BucketError(
+          status(e) === 403 ? 'ERR_S3_BUCKET_ACCESS' : 'ERR_S3_BUCKET_UNAVAILABLE',
+        );
+    }
+    await this.ensureBucket(bucket, false);
   }
   async getObject(b: string, k: string) {
     const r = await this.client.send(new GetObjectCommand({ Bucket: b, Key: k }));

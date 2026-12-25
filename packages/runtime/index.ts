@@ -1,6 +1,7 @@
 import Redis from 'ioredis';
 import { MongoClient } from 'mongodb';
 import { Objects } from './s3';
+import { storageConfig, storageBuckets } from './s3-config';
 import { Queue } from 'bullmq';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pino from 'pino';
@@ -13,8 +14,9 @@ export const log = pino({
   mixin: () => ({ traceId: ctx.getStore() }),
 });
 export const ctx = new AsyncLocalStorage<string>();
-export const RAW = 'pulseflow-raw',
-  RESULT = 'pulseflow-processed',
+const buckets = storageBuckets(process.env);
+export const RAW = buckets.raw,
+  RESULT = buckets.processed,
   CAP = 8 * 1024 * 1024;
 export const supported = new Set([
   'application/pdf',
@@ -24,7 +26,7 @@ export const supported = new Set([
   'text/plain',
   'application/json',
 ]);
-export const s3 = (origin: string) => new Objects(origin);
+
 export type Metrics = components['schemas']['Metrics'];
 export interface Row {
   id: string;
@@ -47,8 +49,9 @@ export class Runtime {
     commandTimeout: 10000,
   });
   mongo = new MongoClient(env('MONGO_URL'), { serverSelectionTimeoutMS: 4000 });
-  s3 = s3(env('S3_ORIGIN'));
-  publicS3 = s3(env('S3_PUBLIC_ORIGIN'));
+  storage = storageConfig();
+  s3 = new Objects(this.storage.internal, this.storage);
+  publicS3 = new Objects(this.storage.public, this.storage);
   events = this.mongo.db('pulseflow');
   queue: Queue;
   dlq: Queue;
@@ -64,6 +67,9 @@ export class Runtime {
     this.dlq = new Queue('media-processing-dlq', { connection });
   }
   async start(migrate = false) {
+    await Promise.all(
+      [this.storage.raw, this.storage.processed].map((b) => this.s3.ensureBucket(b)),
+    );
     await this.db.initialize();
     if (migrate) {
       const r = this.db.createQueryRunner();

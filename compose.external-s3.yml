@@ -1,0 +1,20 @@
+# Apply after docker-compose.yml; requires Docker Compose 2.24.4+.
+services:
+  minio:
+    profiles: [bundled-storage]
+  minio-init:
+    profiles: [bundled-storage]
+  api-gateway:
+    depends_on: !override
+      postgres: {condition: service_healthy}
+      mongo: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    environment: &external_storage
+      S3_INTERNAL_ENDPOINT: ${S3_INTERNAL_ENDPOINT:?Set the provider API origin}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?Set the public download origin}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set provider credentials}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set provider credentials}
+      S3_AUTO_CREATE_BUCKETS: ${S3_AUTO_CREATE_BUCKETS:-false}
+  media-worker:
+    environment: *external_storage

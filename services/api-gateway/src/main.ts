@@ -1,3 +1,4 @@
+import { BucketError } from '../../../packages/runtime/s3-config';
 import { realtime } from './realtime';
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
@@ -60,7 +61,7 @@ async function boot() {
   process.once('SIGTERM', () => void close());
   process.once('SIGINT', () => void close());
 }
-boot().catch(() => {
-  log.fatal('gateway startup failed');
+boot().catch((e: unknown) => {
+  log.fatal({ code: e instanceof BucketError ? e.code : 'ERR_STARTUP' }, 'gateway startup failed');
   process.exit(1);
 });

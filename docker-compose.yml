@@ -223,7 +223,18 @@
         "KEY_DIR": "/keys",
         "WORKER_ORIGIN": "http://media-worker:3001",
         "WEBHOOK_TASK_OWNER": "${WEBHOOK_TASK_OWNER:-}",
-        "WEBHOOK_SOURCES_JSON": "${WEBHOOK_SOURCES_JSON:-}"
+        "WEBHOOK_SOURCES_JSON": "${WEBHOOK_SOURCES_JSON:-}",
+        "S3_INTERNAL_ENDPOINT": "${S3_INTERNAL_ENDPOINT:-}",
+        "S3_PUBLIC_ENDPOINT": "${S3_PUBLIC_ENDPOINT:-}",
+        "S3_FORCE_PATH_STYLE": "${S3_FORCE_PATH_STYLE:-}",
+        "S3_REGION": "${S3_REGION:-}",
+        "S3_SECRET_ACCESS_KEY": "${S3_SECRET_ACCESS_KEY:-}",
+        "S3_ACCESS_KEY_ID": "${S3_ACCESS_KEY_ID:-}",
+        "S3_BUCKET_RAW": "${S3_BUCKET_RAW:-}",
+        "S3_BUCKET_PROCESSED": "${S3_BUCKET_PROCESSED:-}",
+        "S3_TLS_REJECT_UNAUTHORIZED": "${S3_TLS_REJECT_UNAUTHORIZED:-}",
+        "S3_AUTO_CREATE_BUCKETS": "${S3_AUTO_CREATE_BUCKETS:-}",
+        "PULSEFLOW_ENV": "${PULSEFLOW_ENV:-}"
       },
       "depends_on": {
         "postgres": {
@@ -287,7 +298,18 @@
         "INTERNAL_HMAC": "${INTERNAL_HMAC:?run make up}",
         "TOKEN_ISSUER": "urn:pulseflow",
         "NODE_ENV": "production",
-        "JWKS_URL": "http://api-gateway:3000/.well-known/jwks.json"
+        "JWKS_URL": "http://api-gateway:3000/.well-known/jwks.json",
+        "S3_INTERNAL_ENDPOINT": "${S3_INTERNAL_ENDPOINT:-}",
+        "S3_PUBLIC_ENDPOINT": "${S3_PUBLIC_ENDPOINT:-}",
+        "S3_FORCE_PATH_STYLE": "${S3_FORCE_PATH_STYLE:-}",
+        "S3_REGION": "${S3_REGION:-}",
+        "S3_SECRET_ACCESS_KEY": "${S3_SECRET_ACCESS_KEY:-}",
+        "S3_ACCESS_KEY_ID": "${S3_ACCESS_KEY_ID:-}",
+        "S3_BUCKET_RAW": "${S3_BUCKET_RAW:-}",
+        "S3_BUCKET_PROCESSED": "${S3_BUCKET_PROCESSED:-}",
+        "S3_TLS_REJECT_UNAUTHORIZED": "${S3_TLS_REJECT_UNAUTHORIZED:-}",
+        "S3_AUTO_CREATE_BUCKETS": "${S3_AUTO_CREATE_BUCKETS:-}",
+        "PULSEFLOW_ENV": "${PULSEFLOW_ENV:-}"
       },
       "depends_on": {
         "api-gateway": {
