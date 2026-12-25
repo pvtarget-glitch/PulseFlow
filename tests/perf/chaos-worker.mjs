@@ -10,7 +10,16 @@ try{for(let batch=0;batch<4;batch++){
 const list=ids.map(x=>"'"+x+"'").join(','),count=s=>Number(sql("SELECT count(*) FROM tasks WHERE id IN ("+list+") AND status='"+s+"'"));
 let inflight=0;for(let i=0;i<100&&!inflight;i++){inflight=count('PROCESSING');if(!inflight)await new Promise(r=>setTimeout(r,50));}assert.ok(inflight,'Must observe a genuinely running job before kill');
 const t=Date.now();dc('kill','-s','SIGKILL','media-worker');dc('start','media-worker');
-for(let i=0;i<150&&count('COMPLETED')!==20;i++)await new Promise(r=>setTimeout(r,1000));assert.equal(count('COMPLETED'),20);
+for(let i=0;i<150&&count('COMPLETED')!==20;i++) {
+ if(i%30===0)process.stdout.write('PF_CHAOS_PROGRESS '+JSON.stringify({elapsed_s:Math.round((Date.now()-t)/1000),states:sql('SELECT status,count(*) FROM tasks WHERE id IN ('+list+') GROUP BY status ORDER BY status')})+'\n');
+ await new Promise(r=>setTimeout(r,1000));
+}
+if(count('COMPLETED')!==20){
+ const events=dc('logs','--no-log-prefix','--no-color','--tail','300','media-worker').split('\n').flatMap(line=>{try{const e=JSON.parse(line);return [{msg:['processing started','processing finished','processing attempt failed','worker ready','worker startup failed','queue worker error','media stage'].includes(e.msg)?e.msg:'other',stage:e.stage,reason:e.reason,attempt:e.attempt}]}catch{return []}});
+ const groups={};for(const e of events){const key=JSON.stringify(e);groups[key]=(groups[key]||0)+1;}
+ process.stdout.write('PF_CHAOS_DIAG '+JSON.stringify(groups)+'\n');
+}
+assert.equal(count('COMPLETED'),20);
 assert.equal((await me()).quota_used-initial,20);assert.equal(Number(sql("SELECT count(*) FROM audit_logs WHERE action='task.created' AND resource_id IN ("+list+')')),20);
 for(const id of ids){const task=await(await fetch(base+'/tasks/'+id,{headers})).json();assert.equal(task.metrics.sha256,hash);const u=new URL(task.resultUrl);assert.equal(u.origin,'http://localhost:9000');const r=await fetch(u);assert.equal(r.status,200);const obj=JSON.parse(gunzipSync(Buffer.from(await r.arrayBuffer())));assert.deepEqual(Buffer.from(obj.payloadBase64,'base64'),data);}
 process.stdout.write('PF_CHAOS '+JSON.stringify({submitted:20,completed:20,quota_charges:20,verified_artifacts:20,processing_at_kill:inflight,recovery_and_verification_seconds:(Date.now()-t)/1000})+'\n');
