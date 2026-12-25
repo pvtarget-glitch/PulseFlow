@@ -26,7 +26,10 @@ async function boot() {
     const id = correlation(req.header('x-request-id'));
     res.setHeader('X-Request-Id', id);
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    if (process.env.PUBLIC_ORIGIN?.startsWith('https://')) res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     ctx.run(id, () => {
       res.on('finish', () =>

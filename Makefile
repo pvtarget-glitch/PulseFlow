@@ -14,3 +14,11 @@ check:
 	npm run check
 e2e:
 	npm run e2e
+
+.PHONY: staging-up staging-verify staging-down
+staging-up:
+	sh scripts/staging-up.sh
+staging-verify:
+	sh scripts/verify-https-staging.sh
+staging-down:
+	sh scripts/staging-compose.sh down

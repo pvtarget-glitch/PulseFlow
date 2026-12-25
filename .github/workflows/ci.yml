@@ -57,3 +57,14 @@ jobs:
       - name: Remove disposable CI project
         if: always()
         run: docker compose down --volumes --remove-orphans
+  staging:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PULSEFLOW_STAGE_PROJECT: pulseflow-staging-ci-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make staging-verify
+      - if: always()
+        run: . ./scripts/staging-paths.sh; if test -f "$stage_env"; then sh scripts/staging-compose.sh down --volumes --remove-orphans; fi
