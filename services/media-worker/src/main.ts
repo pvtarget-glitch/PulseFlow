@@ -1,3 +1,4 @@
+import { BucketError } from '../../../packages/runtime/s3-config';
 import { Elysia } from 'elysia';
 import { Worker } from 'bullmq';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -153,7 +154,7 @@ async function boot() {
   process.once('SIGTERM', () => void stop());
   log.info('worker ready');
 }
-boot().catch(() => {
-  log.fatal('worker startup failed');
+boot().catch((e: unknown) => {
+  log.fatal({ code: e instanceof BucketError ? e.code : 'ERR_STARTUP' }, 'worker startup failed');
   process.exit(1);
 });
