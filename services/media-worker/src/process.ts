@@ -5,7 +5,15 @@ import { tmpdir } from 'node:os';
 import { Transform, Readable } from 'node:stream';
 import { createGzip } from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
-import { type Runtime, type Row, RAW, RESULT, CAP, type Metrics } from '../../../packages/runtime';
+import {
+  type Runtime,
+  type Row,
+  RAW,
+  RESULT,
+  CAP,
+  type Metrics,
+  log,
+} from '../../../packages/runtime';
 export async function boundedRead(rt: Runtime, r: Row, path: string) {
   const s = await rt.s3.getObject(RAW, r.source_s3_key);
   const freq = new Uint32Array(256),
@@ -56,12 +64,19 @@ export async function processTask(rt: Runtime, id: string, generation = 0) {
   if (!row) return;
   const start = performance.now(),
     dir = await mkdtemp(join(tmpdir(), 'pulse-worker-'));
+  let stage = 'read';
+  const mark = (value: string) => {
+    stage = value;
+    log.debug({ taskId: id, stage }, 'media stage');
+  };
   try {
+    mark('read');
     const path = join(dir, 'payload'),
       artifact = join(dir, 'result.gz');
     const stats = await boundedRead(rt, row, path),
       readMs = performance.now() - start;
     const metrics = { ...stats, durationMs: Math.round(readMs) };
+    mark('encode');
     await pipeline(
       Readable.from(envelope(path, metrics)),
       createGzip(),
@@ -72,14 +87,17 @@ export async function processTask(rt: Runtime, id: string, generation = 0) {
       bz = Buffer.from(
         Bun.gzipSync(Buffer.from(JSON.stringify({ version: 1, taskId: id, ...metrics }))),
       );
+    mark('manifest');
     await rt.s3.putObject(RESULT, id + '.manifest.json.gz', bz, bz.length, {
       'Content-Type': 'application/gzip',
     });
     const size = Bun.file(artifact).size;
+    mark('artifact');
     await rt.s3.putObject(RESULT, result, createReadStream(artifact), size, {
       'Content-Type': 'application/gzip',
     });
     metrics.durationMs = Math.round(performance.now() - start);
+    mark('trace');
     await rt.events.collection('processing_traces').updateOne(
       { taskId: id },
       {
@@ -97,6 +115,7 @@ export async function processTask(rt: Runtime, id: string, generation = 0) {
       },
       { upsert: true },
     );
+    mark('commit');
     await rt.db.transaction(async (tx) => {
       const out = await tx.query(
         "WITH done AS (UPDATE tasks SET status='COMPLETED',result_s3_key=$2,metrics=$3,completed_at=now() WHERE id=$1 AND attempt_generation=$4 AND status='PROCESSING' RETURNING id) SELECT * FROM done",
@@ -108,6 +127,24 @@ export async function processTask(rt: Runtime, id: string, generation = 0) {
           [id],
         );
     });
+  } catch (e) {
+    // Operations get a bounded failure class, never SDK messages, object names or URLs.
+    const name = e instanceof Error ? e.name : '';
+    const reason = [
+      'TimeoutError',
+      'AbortError',
+      'NoSuchKey',
+      'AccessDenied',
+      'Error',
+      'TypeError',
+      'InvalidRequest',
+      'NotImplemented',
+      'SignatureDoesNotMatch',
+    ].includes(name)
+      ? name
+      : 'OTHER';
+    log.warn({ taskId: id, stage, reason }, 'media stage');
+    throw e;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
