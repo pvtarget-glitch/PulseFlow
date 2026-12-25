@@ -68,3 +68,14 @@ jobs:
       - run: make staging-verify
       - if: always()
         run: . ./scripts/staging-paths.sh; if test -f "$stage_env"; then sh scripts/staging-compose.sh down --volumes --remove-orphans; fi
+  recovery:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      PULSEFLOW_STAGE_PROJECT: pulseflow-staging-ci-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh tests/dr-recovery.sh
+      - if: always()
+        run: . ./scripts/staging-paths.sh; if test -f "$stage_env"; then sh scripts/staging-compose.sh down --volumes --remove-orphans; fi
