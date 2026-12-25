@@ -1,3 +1,4 @@
+import { Admin } from './admin';
 import { BucketError } from '../../../packages/runtime/s3-config';
 import { realtime } from './realtime';
 import 'reflect-metadata';
@@ -15,7 +16,7 @@ import { correlation } from '../../../packages/shared-crypto/identity';
   imports: [
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60000, limit: 120 }], storage: redisThrottle }),
   ],
-  controllers: [Http],
+  controllers: [Http, Admin],
   providers: [Access, throttleProvider],
 })
 class Gateway {}
@@ -28,8 +29,12 @@ async function boot() {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
-    if (process.env.PUBLIC_ORIGIN?.startsWith('https://')) res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    );
+    if (process.env.PUBLIC_ORIGIN?.startsWith('https://'))
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     ctx.run(id, () => {
       res.on('finish', () =>

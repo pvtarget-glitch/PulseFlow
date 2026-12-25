@@ -1,3 +1,4 @@
+import { generationKey } from './admin';
 import { dispatchWebhook } from './webhooks';
 import { type Runtime, type Row, ctx, log, RAW } from './index';
 export async function deliver(rt: Runtime) {
@@ -8,20 +9,23 @@ export async function deliver(rt: Runtime) {
     if (!w) return false;
     const [r] = await tx.query<Row[]>('SELECT * FROM tasks WHERE id=$1', [w.task_id]);
     await ctx.run(r.trace_id, async () => {
-      const data = { taskId: r.id, traceId: r.trace_id };
+      const gen = r.attempt_generation;
+      const jobId = generationKey(r.id, gen);
+      const data = { taskId: r.id, traceId: r.trace_id, generation: gen };
       if (w.kind === 'job') {
         await rt.queue.add('process', data, {
-          jobId: r.id,
+          jobId,
           attempts: 3,
           backoff: { type: 'exponential', delay: 1000 },
           removeOnComplete: { age: 86400, count: 10000 },
           removeOnFail: { age: 604800, count: 10000 },
         });
+        if (gen > 0) await rt.dlq.remove(generationKey(r.id, gen - 1));
       } else if (w.kind === 'dlq') {
         await rt.dlq.add(
           'failed',
           { ...data, reason: r.error_message },
-          { jobId: r.id, removeOnComplete: { age: 604800 } },
+          { jobId, removeOnComplete: { age: 604800 } },
         );
       } else {
         await rt.redis.publish(

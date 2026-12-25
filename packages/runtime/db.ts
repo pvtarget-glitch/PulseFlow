@@ -19,6 +19,18 @@ export class CoreSchema1730000000000 implements MigrationInterface {
     );
   }
 }
+export class AdminGeneration1730000001000 implements MigrationInterface {
+  async up(r: QueryRunner) {
+    await r.query(
+      'ALTER TABLE tasks ADD COLUMN attempt_generation integer NOT NULL DEFAULT 0 CHECK(attempt_generation>=0); CREATE INDEX tasks_admin_status ON tasks(status,created_at DESC,id); CREATE INDEX audit_admin_time ON audit_logs(created_at DESC,id)',
+    );
+  }
+  async down(r: QueryRunner) {
+    await r.query(
+      'DROP INDEX audit_admin_time;DROP INDEX tasks_admin_status;ALTER TABLE tasks DROP COLUMN attempt_generation',
+    );
+  }
+}
 export const env = (name: string) => {
   const s = process.env[name];
   if (!s) throw Error('Missing configuration: ' + name);
@@ -28,7 +40,7 @@ export const database = () =>
   new DataSource({
     type: 'postgres',
     url: env('PG_URL'),
-    migrations: [CoreSchema1730000000000],
+    migrations: [CoreSchema1730000000000, AdminGeneration1730000001000],
     synchronize: false,
     extra: {
       max: 12,
