@@ -20,6 +20,9 @@ https://staging.pulseflow.local:8443 {
   handle @api {
     reverse_proxy api-gateway:3000
   }
+  handle {
+    reverse_proxy admin-ui:8080
+  }
 }
 https://auth.staging.pulseflow.local:8443 {
   import hardening

@@ -41,6 +41,12 @@ jobs:
           curl --retry 5 --retry-connrefused -fsS http://localhost:4010/health/live
       - name: Provision isolated stack and build both images
         run: make up
+      - name: Real admin panel OIDC, roles and operator interactions on desktop and mobile
+        working-directory: apps/admin-ui
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          npm test
       - name: Validate isolated external-TLS configuration without deploying it
         env:
           PUBLIC_ORIGIN: https://gateway.example.test

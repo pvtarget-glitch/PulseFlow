@@ -1,7 +1,7 @@
 import { Server } from 'socket.io';
 import type { Server as HttpServer } from 'node:http';
 import { Telegraf } from 'telegraf';
-import { rt, ring, identity } from './auth';
+import { rt, ring, identity, panelOrigin } from './auth';
 import { ctx, log } from '../../../packages/runtime';
 import { digest } from '../../../packages/shared-crypto';
 import { uuid4 } from '../../../packages/shared-crypto/identity';
@@ -10,9 +10,12 @@ export async function realtime(server: HttpServer) {
   const io = new Server(server, {
     maxHttpBufferSize: 16384,
     transports: ['websocket'],
-    cors: { origin: env('PUBLIC_ORIGIN') },
+    cors: { origin: [env('PUBLIC_ORIGIN'), panelOrigin()] },
     allowRequest(req, cb) {
-      cb(null, !req.headers.origin || req.headers.origin === env('PUBLIC_ORIGIN'));
+      cb(
+        null,
+        !req.headers.origin || [env('PUBLIC_ORIGIN'), panelOrigin()].includes(req.headers.origin),
+      );
     },
   });
   io.use(async (s, next) => {
@@ -31,6 +34,28 @@ export async function realtime(server: HttpServer) {
   });
   io.on('connection', (socket) => {
     void socket.join('user:' + socket.data.uid);
+    const timer = setTimeout(
+      () => socket.disconnect(true),
+      Math.max(1, socket.data.expires * 1000 - Date.now()),
+    );
+    socket.once('disconnect', () => clearTimeout(timer));
+  });
+  const admin = io.of('/admin');
+  admin.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth.token;
+      if (typeof token !== 'string' || token.length > 8192) throw Error();
+      const a = await identity(token);
+      if (a.role !== 'ADMIN') throw Error();
+      const claims = await ring.verify(token);
+      socket.data.uid = a.id;
+      socket.data.expires = claims.exp!;
+      next();
+    } catch {
+      next(Error('Forbidden'));
+    }
+  });
+  admin.on('connection', (socket) => {
     const timer = setTimeout(
       () => socket.disconnect(true),
       Math.max(1, socket.data.expires * 1000 - Date.now()),
@@ -115,6 +140,25 @@ export async function realtime(server: HttpServer) {
           metrics: r.metrics,
           traceId: r.trace_id,
         });
+        if (admin.sockets.size) {
+          const ids = [...new Set([...admin.sockets.values()].map((s) => s.data.uid))];
+          const valid = new Set(
+            (
+              await rt.db.query<{ id: string }[]>(
+                "SELECT id FROM users WHERE role='ADMIN' AND id=ANY($1::uuid[])",
+                [ids],
+              )
+            ).map((x) => x.id),
+          );
+          for (const s of admin.sockets.values())
+            if (valid.has(s.data.uid) && s.data.expires * 1000 > Date.now())
+              s.emit('admin.task', {
+                taskId: r.id,
+                status: r.status,
+                at: new Date().toISOString(),
+              });
+            else s.disconnect(true);
+        }
         if (bot && (await rt.redis.set('tg-notify:' + r.id, '1', 'EX', 86400, 'NX'))) {
           const [u] = await rt.db.query('SELECT telegram_chat_id FROM users WHERE id=$1', [
             r.user_id,

@@ -50,14 +50,24 @@ export class Access implements CanActivate {
     return true;
   }
 }
-export async function login(res: Response) {
+export function panelOrigin() {
+  const u = new URL(process.env.ADMIN_UI_ORIGIN || 'http://localhost:3002');
+  if (
+    u.origin !== u.href.replace(/\/$/, '') ||
+    (u.protocol !== 'https:' &&
+      !(u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)))
+  )
+    throw Error('Invalid panel origin');
+  return u.origin;
+}
+export async function login(res: Response, panel = false) {
   const verifier = opaque(),
     state = opaque(),
     nonce = opaque(),
     bind = opaque();
   await rt.redis.set(
     'oidc:' + digest(state),
-    JSON.stringify({ verifier, nonce, bind: digest(bind) }),
+    JSON.stringify({ verifier, nonce, bind: digest(bind), panel }),
     'EX',
     300,
   );
@@ -106,7 +116,7 @@ export async function callback(req: Request, res: Response) {
   const v = await rt.redis.eval(stateLua, 1, 'oidc:' + digest(state), digest(bind));
   if (typeof v !== 'string') throw invalid();
   res.clearCookie('pf_sso', { path: '/api/v1/auth/sso/callback' });
-  const a = JSON.parse(v) as { verifier: string; nonce: string };
+  const a = JSON.parse(v) as { verifier: string; nonce: string; panel?: boolean };
   const resp = await fetch(back + '/protocol/openid-connect/token', {
     method: 'POST',
     redirect: 'error',
@@ -143,13 +153,33 @@ export async function callback(req: Request, res: Response) {
   )
     throw invalid();
   const role = Array.isArray(p.roles) && p.roles.includes('ADMIN') ? 'ADMIN' : 'USER';
-  return rt.db.transaction(async (tx) => {
+  const tokens = await rt.db.transaction(async (tx) => {
     const [u] = await tx.query<Profile[]>(
       'INSERT INTO users(sso_subject,email,role) VALUES($1,$2,$3) ON CONFLICT(sso_subject) DO UPDATE SET email=excluded.email,role=excluded.role,updated_at=now() RETURNING id,role',
       [p.sub, p.email, role],
     );
     return pair(tx, u);
   });
+  if (!a.panel) return tokens;
+  const handoff = opaque();
+  await rt.redis.set('panel:' + digest(handoff), JSON.stringify(tokens), 'EX', 45);
+  res.cookie('pf_panel', handoff, {
+    httpOnly: true,
+    secure: origin.startsWith('https:'),
+    sameSite: 'strict',
+    maxAge: 45000,
+    path: '/api/v1/admin-auth/exchange',
+  });
+  res.redirect(303, panelOrigin() + '/admin/');
+}
+export async function panelExchange(req: Request, res: Response) {
+  if (req.get('origin') !== panelOrigin()) throw invalid();
+  const handoff = /(?:^|;\s*)pf_panel=([\w-]{43})(?:;|$)/.exec(req.get('cookie') || '')?.[1];
+  res.clearCookie('pf_panel', { path: '/api/v1/admin-auth/exchange' });
+  if (!handoff) return { authenticated: false };
+  const result = await rt.redis.getdel('panel:' + digest(handoff));
+  if (!result) return { authenticated: false };
+  return { authenticated: true, ...JSON.parse(result) };
 }
 export async function refresh(raw: unknown) {
   if (typeof raw !== 'string' || !/^[-\w]{43}$/.test(raw)) throw invalid();

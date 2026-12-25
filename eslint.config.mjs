@@ -2,7 +2,7 @@ import tseslint from 'typescript-eslint';
 export default [
   {
     ignores: [
-      'dist/**',
+      '**/dist/**', '**/test-results/**',
       'node_modules/**',
       'contracts/generated/**',
       '.local/**',
