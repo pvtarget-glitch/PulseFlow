@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Consistent, offline staging backup; restore only to a freshly bootstrapped target."""
-import argparse, datetime, json, os, re, shutil, subprocess as sp, sys, tempfile, time
+import fcntl, argparse, datetime, json, os, re, shutil, subprocess as sp, sys, tempfile, time
 from pathlib import Path
 from archive import digest, seal, verify
 ROOT=Path(__file__).resolve().parents[2];os.chdir(ROOT);os.umask(0o077)
@@ -55,15 +55,31 @@ def backup():
             (d/'manifest.json').write_text(json.dumps(m));seal(d,part);part.rename(target)
         finally:start()
     print('Private archive:',target);print('Trusted SHA256 (retain separately):',digest(target))
+def require_unallocated_project():
+    # A running but apparently "empty" Keycloak realm may still have operator policy,
+    # credentials or groups. Never infer that a used volume is disposable from row counts.
+    docker=['docker','--context','default']
+    for command in [['ps','-aq'],['volume','ls','-q']]:
+        occupied=run(docker+command+['--filter','label=com.docker.compose.project='+PROJECT],stdout=sp.PIPE).stdout.strip()
+        if occupied: raise ValueError('Refusing existing project containers or volumes; choose a NEW isolated restore target')
+    cfg=json.loads(output('config','--format','json'))
+    names=set(run(docker+['volume','ls','--format','{{.Name}}'],stdout=sp.PIPE).stdout.decode().splitlines())
+    for name,v in cfg.get('volumes',{}).items():
+        if v.get('external') or v.get('name',PROJECT+'_'+name) in names:raise ValueError('Destination volume already exists or is external')
+def mongo_empty():
+    return output('exec','-T','mongo','sh','-ec','mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin pulseflow --eval "db.getCollectionNames().some(n=>db.getCollection(n).findOne({})!==null)"')=='false'
 def restore(args):
     if args.target!=PROJECT or not args.sha256:raise ValueError('Specify exact --target and a separately trusted --sha256')
     started=time.monotonic()
     with tempfile.TemporaryDirectory(dir=STATE) as tmp:
         d=Path(tmp);m=verify(Path(args.file),d,args.sha256)
         if digest(ENV)!=digest(d/'config/env') or hash_config(STATE)!=hash_config(d/'config'):raise ValueError('Restore the original private environment and signing keys first; credentials do not match')
-        # Never overwrite nonempty targets. Check again with all producers stopped.
+        require_unallocated_project()
+        # Only the restore process provisions these previously absent local volumes.
+        run(['sh','scripts/staging-up.sh'])
+        # Check again with all producers stopped, including archive-only webhook writes.
         def empty():
-            if db('pulseflow','SELECT (SELECT count(*) FROM users)+(SELECT count(*) FROM tasks)+(SELECT count(*) FROM audit_logs)')!='0' or db('keycloak',"SELECT count(*) FROM user_entity u JOIN realm r ON r.id=u.realm_id WHERE r.name='pulseflow'")!='0' or mongo_count():raise ValueError('Use fresh volumes: target not empty')
+            if db('pulseflow','SELECT (SELECT count(*) FROM users)+(SELECT count(*) FROM tasks)+(SELECT count(*) FROM audit_logs)+(SELECT count(*) FROM staging)+(SELECT count(*) FROM outbox)+(SELECT count(*) FROM refresh_sessions)')!='0' or db('keycloak',"SELECT count(*) FROM user_entity u JOIN realm r ON r.id=u.realm_id WHERE r.name='pulseflow'")!='0' or not mongo_empty():raise ValueError('Use fresh volumes: target not empty')
             object_op('empty')
         empty();stopwriters()
         try:empty()
@@ -84,5 +100,7 @@ def restore(args):
         print('Restore ready: %.2fs; tasks=%d identities=%d'%(time.monotonic()-started,m['tasks'],m['identities']))
 if __name__=='__main__':
     ap=argparse.ArgumentParser();sub=ap.add_subparsers(dest='operation',required=True);sub.add_parser('backup');a=sub.add_parser('restore');a.add_argument('file');a.add_argument('--target',required=True);a.add_argument('--sha256',required=True);args=ap.parse_args()
-    if args.operation=='backup':backup()
-    else:restore(args)
+    with (STATE/'.dr-operation.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if args.operation=='backup':backup()
+        else:restore(args)

@@ -15,6 +15,6 @@ hash=$(sha256sum "$archive" | cut -d' ' -f1)
 # Deliberately nonempty preflight must not disturb service or change data.
 if sh scripts/restore.sh "$archive" --target "$stage_project" --sha256 "$hash"; then exit 1; fi
 sh scripts/staging-compose.sh down -v
-sh scripts/staging-up.sh
+# Restore itself must refuse any preallocated target and provision new volumes.
 sh scripts/restore.sh "$archive" --target "$stage_project" --sha256 "$hash"
 proof check
