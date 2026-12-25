@@ -120,6 +120,45 @@ export class Objects {
       }),
     );
   }
+  /** Bun streams a disk-backed Blob at a known length; the private write URL never leaves the worker. */
+  async putFileObject(bucket: string, key: string, file: Blob, mime: string) {
+    const end = storageTime.startTimer({
+      operation: 'PutObjectCommand',
+      bucket:
+        bucket === this.config.processed
+          ? 'processed'
+          : bucket === this.config.raw
+            ? 'raw'
+            : 'other',
+    });
+    try {
+      const signed = await getSignedUrl(
+        this.client,
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ContentLength: file.size,
+          ContentType: mime,
+        }),
+        { expiresIn: 120, signableHeaders: new Set(['content-length', 'content-type']) },
+      );
+      const res = await fetch(signed, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': mime, 'Content-Length': String(file.size) },
+        redirect: 'error',
+        signal: AbortSignal.timeout(60000),
+        tls: { rejectUnauthorized: this.config.verifyTls },
+      });
+      await res.body?.cancel();
+      if (!res.ok) throw new Error('Artifact upload rejected');
+    } catch {
+      // Never retain an SDK URL, signed query string, or provider error body in BullMQ.
+      throw new Error('Artifact upload failed');
+    } finally {
+      end();
+    }
+  }
   async removeObject(b: string, k: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: b, Key: k }));
   }
